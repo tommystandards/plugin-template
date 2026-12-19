@@ -287,6 +287,32 @@ def test_settings_move_even_when_nothing_is_selected(catalog: Catalog) -> None:
     }
 
 
+def test_nothing_moves_where_the_current_name_is_another_marketplace(
+    catalog: Catalog,
+) -> None:
+    existing = {
+        CODEX: "[marketplaces.tommystandards]\n"
+        'source_type = "local"\nsource = "/srv/plugins"\n'
+        "[marketplaces.tjentic]\n"
+        'source_type = "git"\n'
+        'source = "https://github.com/tjentic/marketplace.git"\n'
+        '[plugins."learning@tjentic"]\nenabled = true\n'
+    }
+    assert settings_updates(["notes.txt"], existing, catalog=catalog) == {}
+
+
+def test_retired_entries_stay_where_nothing_replaces_them(catalog: Catalog) -> None:
+    existing = {
+        CODEX: '[plugins."docs@tjentic-documentation"]\nenabled = true\n'
+        '[plugins."learning@tjentic"]\nenabled = true\n'
+    }
+    updates = settings_updates(["notes.txt"], existing, catalog=catalog)
+    assert set(tomllib.loads(updates[CODEX])["plugins"]) == {
+        "docs@tjentic-documentation",
+        "learning@tommystandards",
+    }
+
+
 def test_render_updates_move_plugins_a_file_names_without_a_declaration(
     catalog: Catalog,
 ) -> None:

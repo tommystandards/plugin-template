@@ -15,12 +15,12 @@ from marketplace.errors import MarketplaceError
 from tomlkit.exceptions import TOMLKitError
 
 from repo_standards.errors import RepoStandardsError
+from repo_standards.plugins import published_catalog
 from repo_standards.selection import (
     CLAUDE,
     CODEX,
     WORKFLOW,
     is_moved_caller,
-    published_catalog,
     render_updates,
     required_entries,
     workflow_text,

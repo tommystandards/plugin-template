@@ -140,6 +140,20 @@ def test_second_stack_preserves_project_settings(tmp_path: Path) -> None:
     assert before == [p.read_bytes() for p in (codex, tmp_path / CLAUDE)]
 
 
+def test_apply_moves_settings_that_select_nothing(tmp_path: Path) -> None:
+    codex = tmp_path / CODEX
+    codex.parent.mkdir()
+    codex.write_text('[plugins."python@tjentic"]\nenabled = true\n', encoding="utf-8")
+    claude = tmp_path / CLAUDE
+    claude.parent.mkdir()
+    claude.write_text("", encoding="utf-8")
+    assert command(tmp_path, "check").returncode == 1
+    assert command(tmp_path, "apply").returncode == 0
+    assert codex_plugins(tmp_path) == {"python@tommystandards"}
+    assert claude.read_text() == ""
+    assert command(tmp_path, "check").returncode == 0
+
+
 @pytest.mark.parametrize(
     "existing", ["[broken", '[marketplaces.tommystandards]\nsource_type="local"\n']
 )

@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Iterable, MutableMapping
+from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import PurePosixPath
 from typing import Any
@@ -31,6 +32,34 @@ MOVED_SOURCES = frozenset(
         f"https://github.com/tjentic/{MARKETPLACE_REPOSITORY}.git",
     }
 )
+
+
+@dataclass(frozen=True, slots=True)
+class Host:
+    """What one client's settings file calls things, and how it declares us."""
+
+    marketplaces: str
+    plugins: str
+    declaration: dict[str, Any]
+
+
+HOSTS = {
+    CLAUDE: Host(
+        "extraKnownMarketplaces",
+        "enabledPlugins",
+        {
+            "source": {
+                "source": "github",
+                "repo": f"{ORGANIZATION}/{MARKETPLACE_REPOSITORY}",
+            }
+        },
+    ),
+    CODEX: Host(
+        "marketplaces",
+        "plugins",
+        {"source_type": "git", "source": repository_url(MARKETPLACE_REPOSITORY)},
+    ),
+}
 
 
 class SelectionError(RepoStandardsError):
@@ -62,14 +91,6 @@ def with_dependencies(catalog: Catalog, names: Iterable[str]) -> list[str]:
     return sorted(found)
 
 
-def declaration(path: str) -> dict[str, Any]:
-    """How the settings file at `path` declares this marketplace."""
-    if path == CLAUDE:
-        repository = f"{ORGANIZATION}/{MARKETPLACE_REPOSITORY}"
-        return {"source": {"source": "github", "repo": repository}}
-    return {"source_type": "git", "source": repository_url(MARKETPLACE_REPOSITORY)}
-
-
 def required_entries(
     paths: Iterable[str], catalog: Catalog | None, selected: Iterable[str]
 ) -> dict[str, dict[str, Any]]:
@@ -96,11 +117,11 @@ def required_entries(
         f"{name}@{catalog.name}" for name in with_dependencies(catalog, detected)
     ]
     claude: dict[str, Any] = {
-        "extraKnownMarketplaces": {catalog.name: declaration(CLAUDE)},
+        "extraKnownMarketplaces": {catalog.name: HOSTS[CLAUDE].declaration},
         "enabledPlugins": dict.fromkeys(plugins, True),
     }
     codex: dict[str, Any] = {
-        "marketplaces": {catalog.name: declaration(CODEX)},
+        "marketplaces": {catalog.name: HOSTS[CODEX].declaration},
         "plugins": {plugin: {"enabled": True} for plugin in plugins},
     }
     return {CLAUDE: claude, CODEX: codex}
@@ -150,43 +171,39 @@ def readdress(declaration: MutableMapping[str, Any], current: dict[str, Any]) ->
             declaration[key] = value
 
 
-def rename(
-    settings: MutableMapping[str, Any],
-    marketplaces: str,
-    plugins: str,
-    name: str,
-    current: dict[str, Any],
-) -> list[str]:
+def rename(settings: MutableMapping[str, Any], host: Host, name: str) -> list[str]:
     """Move the marketplace and its plugins from its former name to its current one.
 
-    Another marketplace declared under the former name stays, and so do its
-    plugins.
+    Nothing moves when either name is declared for another source, so another
+    marketplace and its plugins stay, and `merge` reports a conflict.
     """
     if name == FORMER_MARKETPLACE_NAME:
         return []
     changes = []
-    declared = settings.get(marketplaces)
-    if isinstance(declared, MutableMapping) and FORMER_MARKETPLACE_NAME in declared:
-        former = table(
-            declared[FORMER_MARKETPLACE_NAME],
-            f"{marketplaces}.{FORMER_MARKETPLACE_NAME}",
-        )
-        if address_of(former.get("source")) not in {
+    declared = settings.get(host.marketplaces)
+    if isinstance(declared, MutableMapping):
+        ours = {
             f"{owner}/{MARKETPLACE_REPOSITORY}"
             for owner in (FORMER_MARKETPLACE_NAME, ORGANIZATION)
-        }:
-            return []
-        del declared[FORMER_MARKETPLACE_NAME]
-        if name not in declared:
-            readdress(former, current)
-            declared[name] = former
-        changes.append(f"{marketplaces}.{FORMER_MARKETPLACE_NAME}")
-    enabled = settings.get(plugins)
+        }
+        for key in (name, FORMER_MARKETPLACE_NAME):
+            if key not in declared:
+                continue
+            entry = table(declared[key], f"{host.marketplaces}.{key}")
+            if address_of(entry.get("source")) not in ours:
+                return []
+        if FORMER_MARKETPLACE_NAME in declared:
+            former = declared.pop(FORMER_MARKETPLACE_NAME)
+            if name not in declared:
+                readdress(former, host.declaration)
+                declared[name] = former
+            changes.append(f"{host.marketplaces}.{FORMER_MARKETPLACE_NAME}")
+    enabled = settings.get(host.plugins)
     if isinstance(enabled, MutableMapping):
         for key in [k for k in enabled if k.endswith(f"@{FORMER_MARKETPLACE_NAME}")]:
             value = enabled.pop(key)
             enabled.setdefault(f"{key.rpartition('@')[0]}@{name}", value)
-            changes.append(f"{plugins}.{key}")
+            changes.append(f"{host.plugins}.{key}")
     return changes
 
 
@@ -236,35 +253,30 @@ def render_updates(
 ) -> dict[str, str]:
     """Move each settings file to the marketplace `name`, then add what it lacks.
 
-    A file that exists is moved even when nothing is selected for it.
+    A file that names the former marketplace is moved even when nothing is selected.
+    Retired entries are replaced only where something is selected.
     """
     updates = {}
-    for path in (CLAUDE, CODEX):
+    for path, host in HOSTS.items():
         required = entries.get(path, {})
         current = existing.get(path)
-        if not required and current is None:
+        if not required and FORMER_MARKETPLACE_NAME not in (current or ""):
             continue
-        if path == CLAUDE:
-            data = table(json.loads(current) if current is not None else {}, path)
-            changed = retire(data, "extraKnownMarketplaces", "enabledPlugins")
-            changed += rename(
-                data,
-                "extraKnownMarketplaces",
-                "enabledPlugins",
-                name,
-                declaration(path),
-            )
-            if merge(data, required) or changed:
+        try:
+            if path == CLAUDE:
+                data = table(json.loads(current) if current is not None else {}, path)
+            else:
+                data = tomlkit.parse(current or "")
+        except ValueError as error:
+            raise SelectionError(f"{path}: {error}") from error
+        changed = retire(data, host.marketplaces, host.plugins) if required else []
+        changed += rename(data, host, name)
+        if merge(data, required) or changed:
+            if path == CLAUDE:
                 updates[path] = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-        else:
-            document = tomlkit.parse(current or "")
-            changed = retire(document, "marketplaces", "plugins")
-            changed += rename(
-                document, "marketplaces", "plugins", name, declaration(path)
-            )
-            if merge(document, required) or changed:
+            else:
                 # Removing the first table leaves its blank separator line behind.
-                updates[path] = tomlkit.dumps(document).lstrip("\n")
+                updates[path] = tomlkit.dumps(data).lstrip("\n")
     return updates
 
 
