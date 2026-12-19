@@ -22,7 +22,7 @@ RETIRED_MARKETPLACE_PREFIX = "tjentic-"
 # The marketplace's name before it was renamed. Applying moves what is declared under it.
 FORMER_MARKETPLACE_NAME = "tjentic"
 GITHUB_PREFIX = re.compile(
-    r"^(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+    r"^(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)", re.IGNORECASE
 )
 # The marketplace's addresses before it moved to tommystandards. Applying replaces them.
 MOVED_SOURCES = frozenset(
@@ -62,6 +62,14 @@ def with_dependencies(catalog: Catalog, names: Iterable[str]) -> list[str]:
     return sorted(found)
 
 
+def declaration(path: str) -> dict[str, Any]:
+    """How the settings file at `path` declares this marketplace."""
+    if path == CLAUDE:
+        repository = f"{ORGANIZATION}/{MARKETPLACE_REPOSITORY}"
+        return {"source": {"source": "github", "repo": repository}}
+    return {"source_type": "git", "source": repository_url(MARKETPLACE_REPOSITORY)}
+
+
 def required_entries(
     paths: Iterable[str], catalog: Catalog | None, selected: Iterable[str]
 ) -> dict[str, dict[str, Any]]:
@@ -88,23 +96,11 @@ def required_entries(
         f"{name}@{catalog.name}" for name in with_dependencies(catalog, detected)
     ]
     claude: dict[str, Any] = {
-        "extraKnownMarketplaces": {
-            catalog.name: {
-                "source": {
-                    "source": "github",
-                    "repo": f"{ORGANIZATION}/{MARKETPLACE_REPOSITORY}",
-                }
-            }
-        },
+        "extraKnownMarketplaces": {catalog.name: declaration(CLAUDE)},
         "enabledPlugins": dict.fromkeys(plugins, True),
     }
     codex: dict[str, Any] = {
-        "marketplaces": {
-            catalog.name: {
-                "source_type": "git",
-                "source": repository_url(MARKETPLACE_REPOSITORY),
-            }
-        },
+        "marketplaces": {catalog.name: declaration(CODEX)},
         "plugins": {plugin: {"enabled": True} for plugin in plugins},
     }
     return {CLAUDE: claude, CODEX: codex}
@@ -139,7 +135,8 @@ def address_of(source: object) -> str | None:
         source = source.get("repo") or source.get("url")
     if not isinstance(source, str):
         return None
-    return GITHUB_PREFIX.sub("", source).removesuffix("/").removesuffix(".git")
+    address = GITHUB_PREFIX.sub("", source).casefold()
+    return address.removesuffix("/").removesuffix(".git")
 
 
 def readdress(declaration: MutableMapping[str, Any], current: dict[str, Any]) -> None:
@@ -147,7 +144,7 @@ def readdress(declaration: MutableMapping[str, Any], current: dict[str, Any]) ->
     for key, value in current.items():
         old = declaration.get(key)
         if isinstance(value, dict) and isinstance(old, MutableMapping):
-            kept = {name: old[name] for name in old.keys() - {"repo", "url"}}
+            kept = {k: v for k, v in old.items() if k not in {"repo", "url"}}
             declaration[key] = {**kept, **value}
         else:
             declaration[key] = value
@@ -157,14 +154,14 @@ def rename(
     settings: MutableMapping[str, Any],
     marketplaces: str,
     plugins: str,
-    required: dict[str, Any],
+    name: str,
+    current: dict[str, Any],
 ) -> list[str]:
     """Move the marketplace and its plugins from its former name to its current one.
 
     Another marketplace declared under the former name stays, and so do its
     plugins.
     """
-    [(name, current)] = required[marketplaces].items()
     if name == FORMER_MARKETPLACE_NAME:
         return []
     changes = []
@@ -229,27 +226,42 @@ def settings_updates(
     selected: Iterable[str] = (),
 ) -> dict[str, str]:
     """Render only the files that need changes; generators can pass planned paths."""
-    return render_updates(required_entries(paths, catalog, selected), existing)
+    catalog = published_catalog() if catalog is None else catalog
+    entries = required_entries(paths, catalog, selected)
+    return render_updates(entries, existing, catalog.name)
 
 
 def render_updates(
-    entries: dict[str, dict[str, Any]], existing: dict[str, str]
+    entries: dict[str, dict[str, Any]], existing: dict[str, str], name: str
 ) -> dict[str, str]:
+    """Move each settings file to the marketplace `name`, then add what it lacks.
+
+    A file that exists is moved even when nothing is selected for it.
+    """
     updates = {}
-    for path, required in entries.items():
+    for path in (CLAUDE, CODEX):
+        required = entries.get(path, {})
         current = existing.get(path)
+        if not required and current is None:
+            continue
         if path == CLAUDE:
             data = table(json.loads(current) if current is not None else {}, path)
             changed = retire(data, "extraKnownMarketplaces", "enabledPlugins")
             changed += rename(
-                data, "extraKnownMarketplaces", "enabledPlugins", required
+                data,
+                "extraKnownMarketplaces",
+                "enabledPlugins",
+                name,
+                declaration(path),
             )
             if merge(data, required) or changed:
                 updates[path] = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
         else:
             document = tomlkit.parse(current or "")
             changed = retire(document, "marketplaces", "plugins")
-            changed += rename(document, "marketplaces", "plugins", required)
+            changed += rename(
+                document, "marketplaces", "plugins", name, declaration(path)
+            )
             if merge(document, required) or changed:
                 # Removing the first table leaves its blank separator line behind.
                 updates[path] = tomlkit.dumps(document).lstrip("\n")

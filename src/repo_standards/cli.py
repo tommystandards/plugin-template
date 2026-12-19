@@ -17,8 +17,10 @@ from tomlkit.exceptions import TOMLKitError
 from repo_standards.errors import RepoStandardsError
 from repo_standards.selection import (
     CLAUDE,
+    CODEX,
     WORKFLOW,
     is_moved_caller,
+    published_catalog,
     render_updates,
     required_entries,
     workflow_text,
@@ -61,6 +63,7 @@ def update(
     workflow: bool = False,
 ) -> bool:
     paths = project_paths(root)
+    catalog = published_catalog() if catalog is None else catalog
     required = required_entries(paths, catalog, selected)
     if required:
         print(
@@ -70,13 +73,16 @@ def update(
     else:
         print("No standards selected.", file=sys.stderr)
     existing = {}
-    for relative in required:
+    for relative in (CLAUDE, CODEX):
         path = root / relative
         if path.is_symlink() or path.parent.is_symlink():
+            # With nothing selected for a linked file, there is nothing to add to it.
+            if relative not in required:
+                continue
             raise ValueError(f"Expected repository-owned settings at {path}")
         if path.exists():
             existing[relative] = path.read_text(encoding="utf-8-sig")
-    updates = render_updates(required, existing)
+    updates = render_updates(required, existing, catalog.name)
     if workflow:
         path = root / WORKFLOW
         if path.is_symlink() or any(

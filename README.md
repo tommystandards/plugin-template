@@ -48,9 +48,9 @@ only plugin, so a skill's path has the same shape everywhere.
   .github/workflows/
 ```
 
-- The main plugin is named for its repository, except `plugin-template`, whose
-  plugin is `template`: `tommystandards/rust` holds `plugins/rust/`. A framework, such as `diesel`, is
-  another folder under `plugins/`.
+- The main plugin is named for its repository: `tommystandards/rust` holds
+  `plugins/rust/`. The one exception is `plugin-template`, whose plugin is
+  `template`. A framework, such as `diesel`, is another folder under `plugins/`.
 - A skill is a convention (a rule work follows, which opens with `Owns …`) or a
   task (a procedure that needs judgement). Nothing else is a skill.
   Deterministic steps are code, in `src/<package>/` or a script beside a task,

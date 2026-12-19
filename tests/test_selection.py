@@ -10,9 +10,9 @@ from repo_standards.selection import (
     CLAUDE,
     CODEX,
     SelectionError,
-    render_updates,
     required_entries,
     retire,
+    settings_updates,
     starter_files,
     with_dependencies,
 )
@@ -133,7 +133,7 @@ def test_render_updates_replace_a_retired_entry_and_keep_other_settings(
             '[plugins."x@team"]\nenabled = false\n'
         ),
     }
-    updates = render_updates(required_entries(["a.py"], catalog, []), existing)
+    updates = settings_updates(["a.py"], existing, catalog=catalog)
     claude = json.loads(updates[CLAUDE])
     assert set(claude["extraKnownMarketplaces"]) == {"team", "tommystandards"}
     assert claude["enabledPlugins"] == {"x@team": False, "python@tommystandards": True}
@@ -144,7 +144,7 @@ def test_render_updates_replace_a_retired_entry_and_keep_other_settings(
         "python@tommystandards": {"enabled": True},
     }
     assert "# keep this comment" in updates[CODEX]
-    assert render_updates(required_entries(["a.py"], catalog, []), updates) == {}
+    assert settings_updates(["a.py"], updates, catalog=catalog) == {}
 
 
 def test_render_updates_report_a_conflicting_marketplace(
@@ -163,7 +163,7 @@ def test_render_updates_report_a_conflicting_marketplace(
         SelectionError,
         match='Conflicting marketplace setting at .*: expected "github"',
     ):
-        render_updates(required_entries(["a.py"], catalog, []), existing)
+        settings_updates(["a.py"], existing, catalog=catalog)
 
 
 @pytest.mark.parametrize("organization", ["tjentic", "tommystandards"])
@@ -188,7 +188,7 @@ def test_render_updates_move_the_marketplace_from_its_former_name(
         f'source = "https://github.com/{organization}/marketplace.git"\n\n'
         '[plugins."python@tjentic"]\nenabled = true\n',
     }
-    updates = render_updates(required_entries(["a.py"], catalog, []), existing)
+    updates = settings_updates(["a.py"], existing, catalog=catalog)
     claude = json.loads(updates[CLAUDE])
     assert set(claude["extraKnownMarketplaces"]) == {"tommystandards"}
     assert claude["extraKnownMarketplaces"]["tommystandards"]["source"]["repo"] == (
@@ -204,7 +204,7 @@ def test_render_updates_move_the_marketplace_from_its_former_name(
         "https://github.com/tommystandards/marketplace.git"
     )
     assert set(codex["plugins"]) == {"python@tommystandards"}
-    assert render_updates(required_entries(["a.py"], catalog, []), updates) == {}
+    assert settings_updates(["a.py"], updates, catalog=catalog) == {}
 
 
 def test_render_updates_keep_another_marketplace_under_the_former_name(
@@ -220,7 +220,7 @@ def test_render_updates_keep_another_marketplace_under_the_former_name(
             }
         )
     }
-    updates = render_updates(required_entries(["a.py"], catalog, []), existing)
+    updates = settings_updates(["a.py"], existing, catalog=catalog)
     claude = json.loads(updates[CLAUDE])
     assert claude["extraKnownMarketplaces"]["tjentic"]["source"]["repo"] == (
         "other/plugins"
@@ -237,6 +237,7 @@ def test_render_updates_keep_another_marketplace_under_the_former_name(
         "https://github.com/tjentic/marketplace",
         "git@github.com:tjentic/marketplace.git",
         "ssh://git@github.com/tommystandards/marketplace.git",
+        "https://github.com/TJentic/marketplace.git",
     ],
 )
 def test_render_updates_keep_a_moved_declarations_other_settings(
@@ -256,7 +257,7 @@ def test_render_updates_keep_a_moved_declarations_other_settings(
         CODEX: "[marketplaces.tjentic]\n"
         f'source_type = "git"\nsource = "{address}"\nref = "main"\n',
     }
-    updates = render_updates(required_entries(["a.py"], catalog, []), existing)
+    updates = settings_updates(["a.py"], existing, catalog=catalog)
     claude = json.loads(updates[CLAUDE])["extraKnownMarketplaces"]
     assert claude == {
         "tommystandards": {
@@ -277,11 +278,20 @@ def test_render_updates_keep_a_moved_declarations_other_settings(
     }
 
 
+def test_settings_move_even_when_nothing_is_selected(catalog: Catalog) -> None:
+    existing = {CODEX: '[plugins."learning@tjentic"]\nenabled = true\n'}
+    updates = settings_updates(["notes.txt"], existing, catalog=catalog)
+    assert list(updates) == [CODEX]
+    assert tomllib.loads(updates[CODEX]) == {
+        "plugins": {"learning@tommystandards": {"enabled": True}}
+    }
+
+
 def test_render_updates_move_plugins_a_file_names_without_a_declaration(
     catalog: Catalog,
 ) -> None:
     existing = {CODEX: '[plugins."learning@tjentic"]\nenabled = false\n'}
-    updates = render_updates(required_entries(["a.py"], catalog, []), existing)
+    updates = settings_updates(["a.py"], existing, catalog=catalog)
     plugins = tomllib.loads(updates[CODEX])["plugins"]
     assert plugins["learning@tommystandards"] == {"enabled": False}
     assert "learning@tjentic" not in plugins
