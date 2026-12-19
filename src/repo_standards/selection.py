@@ -21,6 +21,9 @@ CODEX = ".codex/config.toml"
 RETIRED_MARKETPLACE_PREFIX = "tjentic-"
 # The marketplace's name before it was renamed. Applying moves what is declared under it.
 FORMER_MARKETPLACE_NAME = "tjentic"
+GITHUB_PREFIX = re.compile(
+    r"^(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+)
 # The marketplace's addresses before it moved to tommystandards. Applying replaces them.
 MOVED_SOURCES = frozenset(
     {
@@ -130,6 +133,26 @@ def retire(
     return removed
 
 
+def address_of(source: object) -> str | None:
+    """The GitHub `owner/name` a declaration's source names, in any address form."""
+    if isinstance(source, MutableMapping):
+        source = source.get("repo") or source.get("url")
+    if not isinstance(source, str):
+        return None
+    return GITHUB_PREFIX.sub("", source).removesuffix("/").removesuffix(".git")
+
+
+def readdress(declaration: MutableMapping[str, Any], current: dict[str, Any]) -> None:
+    """Point a moved declaration at the current address, keeping its other settings."""
+    for key, value in current.items():
+        old = declaration.get(key)
+        if isinstance(value, dict) and isinstance(old, MutableMapping):
+            kept = {name: old[name] for name in old.keys() - {"repo", "url"}}
+            declaration[key] = {**kept, **value}
+        else:
+            declaration[key] = value
+
+
 def rename(
     settings: MutableMapping[str, Any],
     marketplaces: str,
@@ -138,26 +161,31 @@ def rename(
 ) -> list[str]:
     """Move the marketplace and its plugins from its former name to its current one.
 
-    Only a declaration that still names this marketplace's address moves: another
-    marketplace under the former name stays, and so do its plugins.
+    Another marketplace declared under the former name stays, and so do its
+    plugins.
     """
+    [(name, current)] = required[marketplaces].items()
+    if name == FORMER_MARKETPLACE_NAME:
+        return []
+    changes = []
     declared = settings.get(marketplaces)
-    if not isinstance(declared, MutableMapping):
-        return []
-    former = declared.get(FORMER_MARKETPLACE_NAME)
-    if not isinstance(former, MutableMapping):
-        return []
-    source = former.get("source")
-    address = source.get("repo") if isinstance(source, MutableMapping) else source
-    current = {f"{ORGANIZATION}/{MARKETPLACE_REPOSITORY}"}
-    current.add(repository_url(MARKETPLACE_REPOSITORY))
-    if address not in MOVED_SOURCES | current:
-        return []
-    del declared[FORMER_MARKETPLACE_NAME]
-    changes = [f"{marketplaces}.{FORMER_MARKETPLACE_NAME}"]
+    if isinstance(declared, MutableMapping) and FORMER_MARKETPLACE_NAME in declared:
+        former = table(
+            declared[FORMER_MARKETPLACE_NAME],
+            f"{marketplaces}.{FORMER_MARKETPLACE_NAME}",
+        )
+        if address_of(former.get("source")) not in {
+            f"{owner}/{MARKETPLACE_REPOSITORY}"
+            for owner in (FORMER_MARKETPLACE_NAME, ORGANIZATION)
+        }:
+            return []
+        del declared[FORMER_MARKETPLACE_NAME]
+        if name not in declared:
+            readdress(former, current)
+            declared[name] = former
+        changes.append(f"{marketplaces}.{FORMER_MARKETPLACE_NAME}")
     enabled = settings.get(plugins)
     if isinstance(enabled, MutableMapping):
-        name = next(iter(required[marketplaces]))
         for key in [k for k in enabled if k.endswith(f"@{FORMER_MARKETPLACE_NAME}")]:
             value = enabled.pop(key)
             enabled.setdefault(f"{key.rpartition('@')[0]}@{name}", value)

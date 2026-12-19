@@ -48,8 +48,8 @@ only plugin, so a skill's path has the same shape everywhere.
   .github/workflows/
 ```
 
-- The main plugin is named for the repository without `-standards`:
-  `tommystandards/rust` holds `plugins/rust/`. A framework, such as `diesel`, is
+- The main plugin is named for its repository, except `plugin-template`, whose
+  plugin is `template`: `tommystandards/rust` holds `plugins/rust/`. A framework, such as `diesel`, is
   another folder under `plugins/`.
 - A skill is a convention (a rule work follows, which opens with `Owns …`) or a
   task (a procedure that needs judgement). Nothing else is a skill.

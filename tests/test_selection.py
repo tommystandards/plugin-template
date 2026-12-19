@@ -231,6 +231,62 @@ def test_render_updates_keep_another_marketplace_under_the_former_name(
     }
 
 
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://github.com/tjentic/marketplace",
+        "git@github.com:tjentic/marketplace.git",
+        "ssh://git@github.com/tommystandards/marketplace.git",
+    ],
+)
+def test_render_updates_keep_a_moved_declarations_other_settings(
+    catalog: Catalog, address: str
+) -> None:
+    existing = {
+        CLAUDE: json.dumps(
+            {
+                "extraKnownMarketplaces": {
+                    "tjentic": {
+                        "source": {"source": "git", "url": address, "ref": "main"},
+                        "autoUpdate": True,
+                    }
+                }
+            }
+        ),
+        CODEX: "[marketplaces.tjentic]\n"
+        f'source_type = "git"\nsource = "{address}"\nref = "main"\n',
+    }
+    updates = render_updates(required_entries(["a.py"], catalog, []), existing)
+    claude = json.loads(updates[CLAUDE])["extraKnownMarketplaces"]
+    assert claude == {
+        "tommystandards": {
+            "source": {
+                "source": "github",
+                "repo": "tommystandards/marketplace",
+                "ref": "main",
+            },
+            "autoUpdate": True,
+        }
+    }
+    assert tomllib.loads(updates[CODEX])["marketplaces"] == {
+        "tommystandards": {
+            "source_type": "git",
+            "source": "https://github.com/tommystandards/marketplace.git",
+            "ref": "main",
+        }
+    }
+
+
+def test_render_updates_move_plugins_a_file_names_without_a_declaration(
+    catalog: Catalog,
+) -> None:
+    existing = {CODEX: '[plugins."learning@tjentic"]\nenabled = false\n'}
+    updates = render_updates(required_entries(["a.py"], catalog, []), existing)
+    plugins = tomllib.loads(updates[CODEX])["plugins"]
+    assert plugins["learning@tommystandards"] == {"enabled": False}
+    assert "learning@tjentic" not in plugins
+
+
 def test_starter_files_carry_the_selection_into_the_workflow(catalog: Catalog) -> None:
     files = starter_files(["Cargo.toml"], catalog=catalog, selected=["learning"])
     assert set(files) == {CLAUDE, CODEX, ".github/workflows/repository-standards.yml"}
