@@ -1,5 +1,5 @@
 name: Check repository standards
-description: Check project plugin selections against the tjentic marketplace's plugin list optionally check published skill names, and check the repository's Markdown with `check-docs`.
+description: Check project plugin selections against the tommystandards marketplace's plugin list optionally check published skill names, and check the repository's Markdown with `check-docs`.
 inputs:
   select:
     description: Plugin names such as rust or diesel, one per line, in addition to file detection.
@@ -16,7 +16,7 @@ runs:
     - name: Check documentation
       shell: bash
       working-directory: ${{ github.workspace }}
-      run: uv tool run --isolated --from "git+https://github.com/tommystandards/documentation-standards.git@2dadd6b1327531e5f94335ca03aaf084b3543594#subdirectory=packages/check-docs" check-docs --root .
+      run: uv tool run --isolated --from "git+https://github.com/tommystandards/documentation.git@2dadd6b1327531e5f94335ca03aaf084b3543594#subdirectory=packages/check-docs" check-docs --root .
     - shell: bash
       env:
         SELECT: ${{ inputs.select }}

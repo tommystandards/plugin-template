@@ -11,27 +11,27 @@ from repo_standards.cli import update
 MARKETPLACE_URL = "https://github.com/tommystandards/marketplace.git"
 
 PLUGINS = """\
-name = "tjentic"
-display-name = "TJentic"
-owner = "TJentic"
-description = "A small stand-in for the tjentic marketplace's list."
+name = "tommystandards"
+display-name = "tommystandards"
+owner = "tommystandards"
+description = "A small stand-in for the tommystandards marketplace's list."
 
 [plugins.documentation]
-repository = "documentation-standards"
+repository = "documentation"
 
 [plugins.learning]
-repository = "learning-standards"
+repository = "learning"
 
 [plugins.python]
-repository = "python-standards"
+repository = "python"
 match = ["pyproject.toml", "*.py", "*.pyi"]
 
 [plugins.rust]
-repository = "rust-standards"
+repository = "rust"
 match = ["Cargo.toml", "*.rs"]
 
 [plugins.diesel]
-repository = "rust-standards"
+repository = "rust"
 path = "plugins/diesel"
 dependencies = ["rust"]
 
