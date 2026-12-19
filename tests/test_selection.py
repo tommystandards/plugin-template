@@ -22,27 +22,33 @@ def test_required_entries_select_a_detected_plugin(catalog: Catalog) -> None:
     required = required_entries(["Cargo.toml", "src/lib.rs"], catalog, [])
     assert required[CLAUDE] == {
         "extraKnownMarketplaces": {
-            "tjentic": {
+            "tommystandards": {
                 "source": {"source": "github", "repo": "tommystandards/marketplace"}
             }
         },
-        "enabledPlugins": {"rust@tjentic": True},
+        "enabledPlugins": {"rust@tommystandards": True},
     }
     assert required[CODEX] == {
         "marketplaces": {
-            "tjentic": {
+            "tommystandards": {
                 "source_type": "git",
                 "source": "https://github.com/tommystandards/marketplace.git",
             }
         },
-        "plugins": {"rust@tjentic": {"enabled": True}},
+        "plugins": {"rust@tommystandards": {"enabled": True}},
     }
 
 
 def test_required_entries_enable_dependencies_for_both_hosts(catalog: Catalog) -> None:
     required = required_entries([], catalog, ["diesel"])
-    assert set(required[CLAUDE]["enabledPlugins"]) == {"diesel@tjentic", "rust@tjentic"}
-    assert set(required[CODEX]["plugins"]) == {"diesel@tjentic", "rust@tjentic"}
+    assert set(required[CLAUDE]["enabledPlugins"]) == {
+        "diesel@tommystandards",
+        "rust@tommystandards",
+    }
+    assert set(required[CODEX]["plugins"]) == {
+        "diesel@tommystandards",
+        "rust@tommystandards",
+    }
 
 
 def test_required_entries_select_nothing_without_a_match(catalog: Catalog) -> None:
@@ -75,12 +81,16 @@ def test_with_dependencies_follows_dependencies_of_dependencies(tmp_path: Path) 
 
 def test_retire_removes_only_the_per_publisher_marketplaces() -> None:
     settings = {
-        "extraKnownMarketplaces": {"tjentic-python": {}, "team": {}, "tjentic": {}},
+        "extraKnownMarketplaces": {
+            "tjentic-python": {},
+            "team": {},
+            "tommystandards": {},
+        },
         "enabledPlugins": {
             "python@tjentic-python": True,
             "rust@tjentic-rust": False,
             "tool@team": True,
-            "python@tjentic": True,
+            "python@tommystandards": True,
         },
         "model": "opus",
     }
@@ -90,8 +100,8 @@ def test_retire_removes_only_the_per_publisher_marketplaces() -> None:
         "enabledPlugins.rust@tjentic-rust",
     ]
     assert settings == {
-        "extraKnownMarketplaces": {"team": {}, "tjentic": {}},
-        "enabledPlugins": {"tool@team": True, "python@tjentic": True},
+        "extraKnownMarketplaces": {"team": {}, "tommystandards": {}},
+        "enabledPlugins": {"tool@team": True, "python@tommystandards": True},
         "model": "opus",
     }
 
@@ -106,7 +116,7 @@ def test_render_updates_replace_a_retired_entry_and_keep_other_settings(
                     "tjentic-python": {
                         "source": {
                             "source": "github",
-                            "repo": "tommystandards/python-standards",
+                            "repo": "tommystandards/python",
                         }
                     },
                     "team": {"source": {"source": "github", "repo": "team/plugins"}},
@@ -117,7 +127,7 @@ def test_render_updates_replace_a_retired_entry_and_keep_other_settings(
         CODEX: (
             "# keep this comment\n"
             '[marketplaces.tjentic-python]\nsource_type = "git"\n'
-            'source = "https://github.com/tommystandards/python-standards.git"\n'
+            'source = "https://github.com/tommystandards/python.git"\n'
             '[marketplaces.team]\nsource_type = "git"\nsource = "https://example.org/t.git"\n'
             '[plugins."python@tjentic-python"]\nenabled = true\n'
             '[plugins."x@team"]\nenabled = false\n'
@@ -125,26 +135,26 @@ def test_render_updates_replace_a_retired_entry_and_keep_other_settings(
     }
     updates = render_updates(required_entries(["a.py"], catalog, []), existing)
     claude = json.loads(updates[CLAUDE])
-    assert set(claude["extraKnownMarketplaces"]) == {"team", "tjentic"}
-    assert claude["enabledPlugins"] == {"x@team": False, "python@tjentic": True}
+    assert set(claude["extraKnownMarketplaces"]) == {"team", "tommystandards"}
+    assert claude["enabledPlugins"] == {"x@team": False, "python@tommystandards": True}
     codex = tomlkit.parse(updates[CODEX])
-    assert set(codex["marketplaces"]) == {"team", "tjentic"}
+    assert set(codex["marketplaces"]) == {"team", "tommystandards"}
     assert codex["plugins"] == {
         "x@team": {"enabled": False},
-        "python@tjentic": {"enabled": True},
+        "python@tommystandards": {"enabled": True},
     }
     assert "# keep this comment" in updates[CODEX]
     assert render_updates(required_entries(["a.py"], catalog, []), updates) == {}
 
 
-def test_render_updates_report_a_conflicting_tjentic_marketplace(
+def test_render_updates_report_a_conflicting_marketplace(
     catalog: Catalog,
 ) -> None:
     existing = {
         CLAUDE: json.dumps(
             {
                 "extraKnownMarketplaces": {
-                    "tjentic": {"source": {"source": "directory", "path": "/x"}}
+                    "tommystandards": {"source": {"source": "directory", "path": "/x"}}
                 }
             }
         )
@@ -156,38 +166,73 @@ def test_render_updates_report_a_conflicting_tjentic_marketplace(
         render_updates(required_entries(["a.py"], catalog, []), existing)
 
 
-def test_render_updates_move_the_marketplace_from_its_old_organization(
-    catalog: Catalog,
+@pytest.mark.parametrize("organization", ["tjentic", "tommystandards"])
+def test_render_updates_move_the_marketplace_from_its_former_name(
+    catalog: Catalog, organization: str
 ) -> None:
     existing = {
         CLAUDE: json.dumps(
             {
                 "extraKnownMarketplaces": {
                     "tjentic": {
-                        "source": {"source": "github", "repo": "tjentic/marketplace"}
+                        "source": {
+                            "source": "github",
+                            "repo": f"{organization}/marketplace",
+                        }
                     }
                 },
-                "enabledPlugins": {"python@tjentic": True},
+                "enabledPlugins": {"python@tjentic": True, "learning@tjentic": False},
             }
         ),
         CODEX: '[marketplaces.tjentic]\nsource_type = "git"\n'
-        'source = "https://github.com/tjentic/marketplace.git"\n\n'
+        f'source = "https://github.com/{organization}/marketplace.git"\n\n'
         '[plugins."python@tjentic"]\nenabled = true\n',
     }
     updates = render_updates(required_entries(["a.py"], catalog, []), existing)
     claude = json.loads(updates[CLAUDE])
-    assert claude["extraKnownMarketplaces"]["tjentic"]["source"]["repo"] == (
+    assert set(claude["extraKnownMarketplaces"]) == {"tommystandards"}
+    assert claude["extraKnownMarketplaces"]["tommystandards"]["source"]["repo"] == (
         "tommystandards/marketplace"
     )
+    assert claude["enabledPlugins"] == {
+        "python@tommystandards": True,
+        "learning@tommystandards": False,
+    }
     codex = tomllib.loads(updates[CODEX])
-    assert codex["marketplaces"]["tjentic"]["source"] == (
+    assert set(codex["marketplaces"]) == {"tommystandards"}
+    assert codex["marketplaces"]["tommystandards"]["source"] == (
         "https://github.com/tommystandards/marketplace.git"
     )
+    assert set(codex["plugins"]) == {"python@tommystandards"}
     assert render_updates(required_entries(["a.py"], catalog, []), updates) == {}
+
+
+def test_render_updates_keep_another_marketplace_under_the_former_name(
+    catalog: Catalog,
+) -> None:
+    existing = {
+        CLAUDE: json.dumps(
+            {
+                "extraKnownMarketplaces": {
+                    "tjentic": {"source": {"source": "github", "repo": "other/plugins"}}
+                },
+                "enabledPlugins": {"tool@tjentic": True},
+            }
+        )
+    }
+    updates = render_updates(required_entries(["a.py"], catalog, []), existing)
+    claude = json.loads(updates[CLAUDE])
+    assert claude["extraKnownMarketplaces"]["tjentic"]["source"]["repo"] == (
+        "other/plugins"
+    )
+    assert claude["enabledPlugins"] == {
+        "tool@tjentic": True,
+        "python@tommystandards": True,
+    }
 
 
 def test_starter_files_carry_the_selection_into_the_workflow(catalog: Catalog) -> None:
     files = starter_files(["Cargo.toml"], catalog=catalog, selected=["learning"])
     assert set(files) == {CLAUDE, CODEX, ".github/workflows/repository-standards.yml"}
-    assert "learning@tjentic" in files[CLAUDE]
+    assert "learning@tommystandards" in files[CLAUDE]
     assert "select: learning" in files[".github/workflows/repository-standards.yml"]

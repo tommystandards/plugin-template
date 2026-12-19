@@ -1,4 +1,4 @@
-"""Select contributor plugins from the tjentic marketplace's plugin list."""
+"""Select contributor plugins from the tommystandards marketplace's plugin list."""
 
 import json
 import re
@@ -19,6 +19,8 @@ CODEX = ".codex/config.toml"
 # Before the central marketplace, each publisher was its own `tjentic-<publisher>`
 # marketplace. Applying removes them and the plugins installed from them.
 RETIRED_MARKETPLACE_PREFIX = "tjentic-"
+# The marketplace's name before it was renamed. Applying moves what is declared under it.
+FORMER_MARKETPLACE_NAME = "tjentic"
 # The marketplace's addresses before it moved to tommystandards. Applying replaces them.
 MOVED_SOURCES = frozenset(
     {
@@ -128,6 +130,41 @@ def retire(
     return removed
 
 
+def rename(
+    settings: MutableMapping[str, Any],
+    marketplaces: str,
+    plugins: str,
+    required: dict[str, Any],
+) -> list[str]:
+    """Move the marketplace and its plugins from its former name to its current one.
+
+    Only a declaration that still names this marketplace's address moves: another
+    marketplace under the former name stays, and so do its plugins.
+    """
+    declared = settings.get(marketplaces)
+    if not isinstance(declared, MutableMapping):
+        return []
+    former = declared.get(FORMER_MARKETPLACE_NAME)
+    if not isinstance(former, MutableMapping):
+        return []
+    source = former.get("source")
+    address = source.get("repo") if isinstance(source, MutableMapping) else source
+    current = {f"{ORGANIZATION}/{MARKETPLACE_REPOSITORY}"}
+    current.add(repository_url(MARKETPLACE_REPOSITORY))
+    if address not in MOVED_SOURCES | current:
+        return []
+    del declared[FORMER_MARKETPLACE_NAME]
+    changes = [f"{marketplaces}.{FORMER_MARKETPLACE_NAME}"]
+    enabled = settings.get(plugins)
+    if isinstance(enabled, MutableMapping):
+        name = next(iter(required[marketplaces]))
+        for key in [k for k in enabled if k.endswith(f"@{FORMER_MARKETPLACE_NAME}")]:
+            value = enabled.pop(key)
+            enabled.setdefault(f"{key.rpartition('@')[0]}@{name}", value)
+            changes.append(f"{plugins}.{key}")
+    return changes
+
+
 def merge(
     settings: MutableMapping[str, Any],
     required: dict[str, Any],
@@ -176,11 +213,15 @@ def render_updates(
         if path == CLAUDE:
             data = table(json.loads(current) if current is not None else {}, path)
             changed = retire(data, "extraKnownMarketplaces", "enabledPlugins")
+            changed += rename(
+                data, "extraKnownMarketplaces", "enabledPlugins", required
+            )
             if merge(data, required) or changed:
                 updates[path] = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
         else:
             document = tomlkit.parse(current or "")
             changed = retire(document, "marketplaces", "plugins")
+            changed += rename(document, "marketplaces", "plugins", required)
             if merge(document, required) or changed:
                 # Removing the first table leaves its blank separator line behind.
                 updates[path] = tomlkit.dumps(document).lstrip("\n")

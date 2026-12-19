@@ -7,7 +7,7 @@ from repo_standards.plugins import PluginListError, published_catalog
 
 def test_published_catalog_reads_the_marketplace_list() -> None:
     catalog = published_catalog()
-    assert catalog.name == "tjentic"
+    assert catalog.name == "tommystandards"
     assert catalog.plugins["diesel"].dependencies == ("rust",)
 
 

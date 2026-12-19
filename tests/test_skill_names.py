@@ -20,7 +20,7 @@ SCRIPT = (
     ("plugin", "skill", "declared", "valid"),
     [
         ("documentation", "repository-readme", "repository-readme", True),
-        ("documentation-standards", "repository-readme", "repository-readme", False),
+        ("docs", "repository-readme", "repository-readme", False),
         (
             "documentation",
             "apply-documentation-standards",
@@ -56,7 +56,7 @@ def test_published_identity(
             str(SCRIPT),
             str(tmp_path),
             "--repository-name",
-            "documentation-standards",
+            "documentation",
         ],
         capture_output=True,
         text=True,
@@ -85,11 +85,11 @@ def test_python_hook_requires_project_plugins(
     valid: bool,
 ) -> None:
     make_plugin(tmp_path, "sample", ["tasks/run"])
-    template = {"template@tjentic": True}
+    template = {"template@tommystandards": True}
     hooks = tmp_path / "hooks"
     hooks.mkdir()
     (hooks / "startup.py").touch()
-    plugin = "python@tjentic"
+    plugin = "python@tommystandards"
     if claude_enabled is not None:
         (tmp_path / ".claude").mkdir()
         (tmp_path / ".claude/settings.json").write_text(
@@ -97,7 +97,7 @@ def test_python_hook_requires_project_plugins(
                 {
                     "enabledPlugins": {plugin: claude_enabled, **template},
                     "extraKnownMarketplaces": {
-                        "tjentic": {
+                        "tommystandards": {
                             "source": {
                                 "source": "github",
                                 "repo": "tommystandards/marketplace",
@@ -111,10 +111,10 @@ def test_python_hook_requires_project_plugins(
     if codex_enabled is not None:
         (tmp_path / ".codex").mkdir()
         (tmp_path / ".codex/config.toml").write_text(
-            '[marketplaces.tjentic]\nsource_type = "git"\n'
+            '[marketplaces.tommystandards]\nsource_type = "git"\n'
             'source = "https://github.com/tommystandards/marketplace.git"\n'
             f'[plugins."{plugin}"]\nenabled = {str(codex_enabled).lower()}\n'
-            '[plugins."template@tjentic"]\nenabled = true\n',
+            '[plugins."template@tommystandards"]\nenabled = true\n',
             encoding="utf-8",
         )
     result = subprocess.run(
@@ -216,7 +216,7 @@ def test_rules_live_in_their_skill(
             str(SCRIPT),
             str(tmp_path),
             "--repository-name",
-            "documentation-standards",
+            "documentation",
         ],
         capture_output=True,
         text=True,
@@ -242,7 +242,7 @@ def test_check_lists_every_skill_of_every_plugin(
     make_plugin(
         tmp_path, "diesel", ["conventions/persistence"], ["./skills/conventions/"]
     )
-    report = check(tmp_path, "rust-standards", catalog)
+    report = check(tmp_path, "rust", catalog)
     assert report.identities == ["diesel:persistence", "rust:testing", "rust:review"]
 
 
@@ -267,7 +267,7 @@ def test_check_reaches_framework_plugins(
         ["conventions/persistence", "flat"],
         ["./skills/conventions/"],
     )
-    assert failures(tmp_path, catalog, "rust-standards") == [
+    assert failures(tmp_path, catalog, "rust") == [
         f"{diesel}/skills/flat/SKILL.md: {PLACE}"
     ]
 
@@ -276,8 +276,8 @@ def test_check_requires_the_main_plugin_under_plugins(
     tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
 ) -> None:
     make_plugin(tmp_path, "diesel", ["conventions/persistence"])
-    [line] = failures(tmp_path, catalog, "rust-standards")
-    assert line.startswith(f"{tmp_path}/plugins/rust: rust-standards publishes")
+    [line] = failures(tmp_path, catalog, "rust")
+    assert line.startswith(f"{tmp_path}/plugins/rust: rust publishes")
 
 
 def test_check_rejects_a_plugin_or_skills_at_the_repository_root(
@@ -310,7 +310,7 @@ def test_check_names_a_plugin_by_its_folder(
             json.dumps({"name": "orm", "skills": ["./skills/conventions/"]}),
             encoding="utf-8",
         )
-    assert failures(tmp_path, catalog, "rust-standards") == [
+    assert failures(tmp_path, catalog, "rust") == [
         f"{diesel}/{manifest}/plugin.json: expected plugin namespace 'diesel', "
         "found 'orm'"
         for manifest in (".claude-plugin", ".codex-plugin")
@@ -584,7 +584,7 @@ def test_language_repository_warns_about_each_missing_core_convention(
         "python",
         [f"conventions/{name}" for name in present] + ["tasks/review"],
     )
-    report = check(tmp_path, "python-standards", catalog)
+    report = check(tmp_path, "python", catalog)
     assert report.warnings == [
         "python lacks the core conventions: "
         + ", ".join(name for name in CORE_CONVENTIONS if name not in present)
@@ -596,21 +596,17 @@ def test_language_repository_with_every_core_convention_is_quiet(
     tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
 ) -> None:
     make_plugin(tmp_path, "python", [f"conventions/{n}" for n in CORE_CONVENTIONS])
-    assert check(tmp_path, "python-standards", catalog).warnings == []
+    assert check(tmp_path, "python", catalog).warnings == []
 
 
-@pytest.mark.parametrize(
-    "repository", ["documentation-standards", "unlisted-standards"]
-)
+@pytest.mark.parametrize("repository", ["documentation", "unlisted"])
 def test_other_repositories_are_not_asked_for_core_conventions(
     tmp_path: Path,
     make_plugin: Callable[..., Path],
     catalog: Catalog,
     repository: str,
 ) -> None:
-    make_plugin(
-        tmp_path, repository.removesuffix("-standards"), ["conventions/testing"]
-    )
+    make_plugin(tmp_path, repository, ["conventions/testing"])
     assert check(tmp_path, repository, catalog).warnings == []
 
 
@@ -621,7 +617,7 @@ def test_a_framework_plugin_is_not_asked_for_core_conventions(
     make_plugin(
         tmp_path, "diesel", ["conventions/persistence"], ["./skills/conventions/"]
     )
-    assert check(tmp_path, "rust-standards", catalog).warnings == []
+    assert check(tmp_path, "rust", catalog).warnings == []
 
 
 def test_command_prints_warnings_and_still_passes(
@@ -637,7 +633,7 @@ def test_command_prints_warnings_and_still_passes(
             str(SCRIPT),
             str(tmp_path),
             "--repository-name",
-            "python-standards",
+            "python",
         ],
         capture_output=True,
         text=True,

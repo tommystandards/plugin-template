@@ -11,7 +11,7 @@ from repo_standards.selection import CLAUDE, CODEX, WORKFLOW
 LEGACY_CLAUDE = {
     "extraKnownMarketplaces": {
         "tjentic-python": {
-            "source": {"source": "github", "repo": "tommystandards/python-standards"}
+            "source": {"source": "github", "repo": "tommystandards/python"}
         },
         "team": {"source": {"source": "github", "repo": "team/plugins"}},
     },
@@ -21,7 +21,7 @@ LEGACY_CODEX = """\
 # keep this comment
 [marketplaces.tjentic-python]
 source_type = "git"
-source = "https://github.com/tommystandards/python-standards.git"
+source = "https://github.com/tommystandards/python.git"
 
 [marketplaces.team]
 source_type = "git"
@@ -59,28 +59,28 @@ def test_rust_repository_gets_the_rust_plugin(tmp_path: Path) -> None:
     assert command(tmp_path, "apply").returncode == 0
     assert json.loads((tmp_path / CLAUDE).read_text()) == {
         "extraKnownMarketplaces": {
-            "tjentic": {
+            "tommystandards": {
                 "source": {"source": "github", "repo": "tommystandards/marketplace"}
             }
         },
-        "enabledPlugins": {"rust@tjentic": True},
+        "enabledPlugins": {"rust@tommystandards": True},
     }
     assert tomllib.loads((tmp_path / CODEX).read_text()) == {
         "marketplaces": {
-            "tjentic": {
+            "tommystandards": {
                 "source_type": "git",
                 "source": "https://github.com/tommystandards/marketplace.git",
             }
         },
-        "plugins": {"rust@tjentic": {"enabled": True}},
+        "plugins": {"rust@tommystandards": {"enabled": True}},
     }
     assert command(tmp_path, "check").returncode == 0
 
 
 def test_selecting_diesel_also_enables_rust_for_codex(tmp_path: Path) -> None:
     assert command(tmp_path, "apply", "--select", "diesel").returncode == 0
-    assert codex_plugins(tmp_path) == {"diesel@tjentic", "rust@tjentic"}
-    assert claude_plugins(tmp_path) == {"diesel@tjentic", "rust@tjentic"}
+    assert codex_plugins(tmp_path) == {"diesel@tommystandards", "rust@tommystandards"}
+    assert claude_plugins(tmp_path) == {"diesel@tommystandards", "rust@tommystandards"}
 
 
 def test_apply_replaces_old_per_publisher_entries(tmp_path: Path) -> None:
@@ -93,12 +93,12 @@ def test_apply_replaces_old_per_publisher_entries(tmp_path: Path) -> None:
     assert stale.returncode == 1 and "Conflicting" not in stale.stderr
     applied = command(tmp_path, "apply")
     assert applied.returncode == 0, applied.stderr
-    assert claude_plugins(tmp_path) == {"python@tjentic", "tool@team"}
-    assert codex_plugins(tmp_path) == {"python@tjentic", "tool@team"}
+    assert claude_plugins(tmp_path) == {"python@tommystandards", "tool@team"}
+    assert codex_plugins(tmp_path) == {"python@tommystandards", "tool@team"}
     claude = json.loads((tmp_path / CLAUDE).read_text())
-    assert set(claude["extraKnownMarketplaces"]) == {"tjentic", "team"}
+    assert set(claude["extraKnownMarketplaces"]) == {"tommystandards", "team"}
     codex = tomllib.loads((tmp_path / CODEX).read_text())
-    assert set(codex["marketplaces"]) == {"tjentic", "team"}
+    assert set(codex["marketplaces"]) == {"tommystandards", "team"}
     assert "# keep this comment" in (tmp_path / CODEX).read_text()
     assert command(tmp_path, "check").returncode == 0
 
@@ -133,15 +133,15 @@ def test_second_stack_preserves_project_settings(tmp_path: Path) -> None:
     assert "keep this comment" in codex.read_text()
     assert tomllib.loads(codex.read_text())["plugins"] == {
         "other@team": {"enabled": False},
-        "python@tjentic": {"enabled": True},
-        "rust@tjentic": {"enabled": True},
+        "python@tommystandards": {"enabled": True},
+        "rust@tommystandards": {"enabled": True},
     }
     assert command(tmp_path, "apply").returncode == 0
     assert before == [p.read_bytes() for p in (codex, tmp_path / CLAUDE)]
 
 
 @pytest.mark.parametrize(
-    "existing", ["[broken", '[marketplaces.tjentic]\nsource_type="local"\n']
+    "existing", ["[broken", '[marketplaces.tommystandards]\nsource_type="local"\n']
 )
 def test_both_configs_validated_before_write(tmp_path: Path, existing: str) -> None:
     codex = tmp_path / CODEX
@@ -196,11 +196,11 @@ def test_frameworks_need_explicit_selection(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     (tmp_path / "src/main.rs").write_text("use diesel::prelude::*;\n", encoding="utf-8")
     assert command(tmp_path, "apply").returncode == 0
-    assert claude_plugins(tmp_path) == {"rust@tjentic"}
+    assert claude_plugins(tmp_path) == {"rust@tommystandards"}
     args = ["--select", "diesel"]
     assert command(tmp_path, "check", *args).returncode == 1
     assert command(tmp_path, "apply", *args).returncode == 0
-    assert codex_plugins(tmp_path) == {"rust@tjentic", "diesel@tjentic"}
+    assert codex_plugins(tmp_path) == {"rust@tommystandards", "diesel@tommystandards"}
     assert command(tmp_path, "check", *args).returncode == 0
 
 
@@ -211,10 +211,16 @@ def test_plugin_needs_explicit_selection(tmp_path: Path, plugin: str) -> None:
     )
     (tmp_path / "README.md").write_text("# x\n", encoding="utf-8")
     assert command(tmp_path, "apply").returncode == 0
-    assert claude_plugins(tmp_path) == {"python@tjentic"}
+    assert claude_plugins(tmp_path) == {"python@tommystandards"}
     args = ["--select", plugin]
     assert command(tmp_path, "check", *args).returncode == 1
     assert command(tmp_path, "apply", *args).returncode == 0
-    assert claude_plugins(tmp_path) == {"python@tjentic", f"{plugin}@tjentic"}
-    assert codex_plugins(tmp_path) == {"python@tjentic", f"{plugin}@tjentic"}
+    assert claude_plugins(tmp_path) == {
+        "python@tommystandards",
+        f"{plugin}@tommystandards",
+    }
+    assert codex_plugins(tmp_path) == {
+        "python@tommystandards",
+        f"{plugin}@tommystandards",
+    }
     assert command(tmp_path, "check", *args).returncode == 0
