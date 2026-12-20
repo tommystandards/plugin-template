@@ -1,21 +1,21 @@
-[marketplaces.tjentic]
+[marketplaces.tommystandards]
 source_type = "git"
 source = "https://github.com/tommystandards/marketplace.git"
 
-[plugins."python@tjentic"]
+[plugins."python@tommystandards"]
 enabled = true
 
-[plugins."design@tjentic"]
+[plugins."design@tommystandards"]
 enabled = true
 
-[plugins."template@tjentic"]
+[plugins."template@tommystandards"]
 enabled = true
 
-[plugins."agent@tjentic"]
+[plugins."agent@tommystandards"]
 enabled = true
 
-[plugins."dev@tjentic"]
+[plugins."dev@tommystandards"]
 enabled = true
 
-[plugins."github@tjentic"]
+[plugins."github@tommystandards"]
 enabled = true

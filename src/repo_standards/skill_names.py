@@ -201,9 +201,7 @@ def plugin_problems(root: Path, plugin: Path) -> tuple[list[Skill], list[str]]:
 
 def check(root: Path, repository: str, catalog: Catalog) -> Report:
     """Check every plugin under `plugins/`, and that the repository has no other."""
-    namespace = repository.removesuffix("-standards")
-    if repository == "plugin-template":
-        namespace = TEMPLATE
+    namespace = TEMPLATE if repository == "plugin-template" else repository
     identities: list[str] = []
     warnings: list[str] = []
     problems = root_problems(root)
