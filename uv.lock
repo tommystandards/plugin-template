@@ -182,7 +182,7 @@ wheels = [
 [[package]]
 name = "marketplace"
 version = "0.1.0"
-source = { git = "https://github.com/tommystandards/marketplace.git?rev=004c6ca6a022aaa284b06751629a0917cdbfef99#004c6ca6a022aaa284b06751629a0917cdbfef99" }
+source = { git = "https://github.com/tommystandards/marketplace.git?rev=e256c71fc341f3d72e8a15c66b93fec6078166f8#e256c71fc341f3d72e8a15c66b93fec6078166f8" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -478,7 +478,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "filelock", specifier = ">=4,<5" },
-    { name = "marketplace", git = "https://github.com/tommystandards/marketplace.git?rev=004c6ca6a022aaa284b06751629a0917cdbfef99" },
+    { name = "marketplace", git = "https://github.com/tommystandards/marketplace.git?rev=e256c71fc341f3d72e8a15c66b93fec6078166f8" },
     { name = "pyyaml", specifier = ">=6.0.3,<7" },
     { name = "ruamel-yaml", specifier = ">=0.19.1" },
     { name = "tomlkit", specifier = ">=0.13,<1" },
