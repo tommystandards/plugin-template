@@ -33,7 +33,14 @@ FENCE = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 LINK = re.compile(r"\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
-TRIGGER = re.compile(r"Use when (?!(?:some|any|no|every)thing\b)(?:\w+-)*\w+ing\b")
+# Neither the action nor a prefix is something, anything, nothing or everything.
+_NOT_A_THING = r"(?!(?i:(?:some|any|no|every)thing)\b)"
+# The action is an -ing word after any hyphenated prefix such as e2e- or CI-.
+# It has a vowel before the ing or holds an acronym, as SSHing or gRPCing do.
+TRIGGER = re.compile(
+    rf"Use when (?:{_NOT_A_THING}\w+-)*{_NOT_A_THING}"
+    r"(?:\w*[aeiouyAEIOUY]\w*|\w*[A-Z]{2,}\w*)ing\b"
+)
 # Claude Code drops descriptions when its skill listing outgrows its budget.
 DESCRIPTION_LIMIT = 250
 TEMPLATE = "template"
@@ -106,7 +113,8 @@ def description_problems(path: Path, description: str) -> list[str]:
     if not TRIGGER.match(description):
         problems.append(
             f"{path}: start the description with 'Use when' and the agent's "
-            "action, such as 'Use when writing'"
+            "action, a word ending in 'ing' with a vowel or two capitals before "
+            "it, such as 'Use when writing' or 'Use when SSHing'"
         )
     if len(description) > DESCRIPTION_LIMIT:
         problems.append(
