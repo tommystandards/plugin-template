@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from repo_standards.publisher import (
     WORKFLOW,
     Publisher,
     PublisherError,
+    main,
     template_commit,
 )
 from repo_standards.selection import SelectionError
@@ -24,7 +26,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "plugins/template/skills/tasks/new-skill/scripts/check_skills.py"
 COMMIT = "b" * 40
 NEWER = "c" * 40
-CHECKOUT = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+# The checkout pin the workflow template holds, which Renovate moves.
+CHECKOUT = re.findall(
+    r"actions/checkout@([0-9a-f]{40})",
+    (ROOT / "src/repo_standards/workflow-templates/skills.yml").read_text(
+        encoding="utf-8"
+    ),
+)[0]
 
 
 def git(root: Path, *args: str) -> None:
@@ -401,3 +409,20 @@ def test_apply_creates_files_with_the_umask_s_mode(publisher: Path) -> None:
     mask = os.umask(0)
     os.umask(mask)
     assert (publisher / RENOVATE).stat().st_mode & 0o777 == 0o666 & ~mask
+
+
+def test_main_reports_a_mistyped_publisher_in_one_line(
+    template: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["setup-publisher", str(tmp_path / "typo"), "--template", str(template)],
+    )
+    assert main() == 1
+    error = capsys.readouterr().err
+    assert "typo" in error
+    assert "Traceback" not in error

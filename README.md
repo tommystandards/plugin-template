@@ -92,7 +92,8 @@ nothing. It stops for what needs a person: a `CLAUDE.md` and an `AGENTS.md` that
 both hold instructions, other jobs in `skills.yml`, which belong in another
 workflow under the same names, an action pinned to a tag, the template's action
 or reusable workflow in another workflow, or Renovate settings outside
-`renovate.json`. It leaves `.tjentic/config.toml` and the ruleset to a person.
+`renovate.json`, or a link where a file belongs. It leaves `.tjentic/config.toml`
+and the ruleset to a person.
 The [design](designs/publisher-setup.md) explains the shape.
 
 ## Set up a repository
@@ -192,8 +193,13 @@ reviewed commit. It checks every `plugins/<plugin>/`. The action fails for:
   `always-on` other than true or false;
 - a `name` that differs from its folder, repeats the namespace or appears twice
   in a plugin;
-- a `description` that doesn't open `Use when` and an `-ing` action, or that
-  runs over 250 characters;
+- a `description` that runs over 250 characters, or doesn't open `Use when`
+  and an action ending in `ing`. The action may follow a hyphenated prefix such
+  as `e2e-`. It has a vowel (`a`, `e`, `i`, `o`, `u` or `y`, in either case)
+  somewhere before its `ing`, or two capitals in a row, as in `SSHing` or
+  `gRPCing`. `something`, `anything`, `nothing` and `everything` fail in any
+  case, as the action or as a prefix. The check rejects `string` and `Spring`,
+  but not every noun;
 - a publisher that differs from the shape `setup.sh` writes, except for the
   commits it pins, which Renovate moves: client settings that don't select
   `template` and `python`, a `skills.yml` other than the template's, a

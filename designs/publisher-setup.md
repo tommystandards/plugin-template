@@ -81,13 +81,13 @@ Here is one run on a publisher that has an `AGENTS.md` and nothing else:
    - Setup refuses a template checkout that has local changes or isn't at the published `main`, so a pin always names a real commit.
 2. **Setup prints what it wrote.**
    - `Updated CLAUDE.md`, `Updated renovate.json`, `Updated .github/workflows/skills.yml`, and the two client settings files.
-3. **A second run prints nothing and changes nothing.**
+3. **A second run writes nothing and prints no `Updated` line.**
 
 ---
 
 ## 2. The shape
 
-A publisher's shape is these files. The template's own checkout runs its action directly, so it has no `skills.yml`.
+A publisher's shape is these files. The template's own checkout runs its action directly, so setup writes no `skills.yml` there.
 
 | File | Holds |
 | --- | --- |
@@ -111,10 +111,23 @@ Setup refuses in these cases, before it writes anything, and says what to do.
 | An action in `skills.yml` is pinned to a tag | Pin it to a full commit |
 | The template's action runs from another workflow | Delete that workflow, and require the `skills` check in the ruleset |
 | Renovate settings sit in another file, or in `package.json` | Move them into `renovate.json` |
+| `CLAUDE.md` or a folder such as `.github` is a link | Replace the link with the file it points to, such as `@AGENTS.md` for `CLAUDE.md` |
 
 ---
 
-## 4. Decisions for Tommy
+## 4. What could go wrong
+
+| Risk | Effect | Answer |
+| --- | --- | --- |
+| Renovate moves a publisher's pin to a template commit with this check | That publisher's CI fails until `setup.sh` has run on it | Run setup on every publisher before its next pin pull request, one pull request each |
+| A publisher keeps its own settings in a file setup refuses | Setup stops and writes nothing | The message names the file to move |
+| Renovate bumps the checkout pin in the workflow template | A test that held the old pin would fail | The test reads the pin from the template, and Renovate skips the placeholder commit |
+
+Tests cover each refusal and each write in `tests/test_publisher.py`, and the entry point's one-line errors.
+
+---
+
+## 5. Decisions for Tommy
 
 | Decision | Chosen here | Instead |
 | --- | --- | --- |
@@ -126,13 +139,13 @@ Setup itself pins only the template's published `main`.
 
 ---
 
-## 5. Open questions
+## 6. Open questions
 
 - [ ] Roll out one pull request per publisher once this merges (owner: Tommy)
 
 ---
 
-## 6. Glossary
+## 7. Glossary
 
 | Term | Meaning |
 | --- | --- |

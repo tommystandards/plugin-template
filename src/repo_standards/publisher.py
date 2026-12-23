@@ -263,7 +263,8 @@ class Publisher:
             if part.is_relative_to(self.root)
         ):
             raise PublisherError(
-                f"{path}: expected a file in the repository, not a link"
+                f"{path}: expected a file in the repository, not a link: replace it "
+                "with the file it points to, such as @AGENTS.md for CLAUDE.md"
             )
         try:
             text = path.read_text(encoding="utf-8-sig")
@@ -466,7 +467,13 @@ def main() -> int:
     try:
         commit = template_commit(args.template.resolve(strict=True))
         Publisher.at(args.root).apply(commit, args.select)
-    except (RepoStandardsError, MarketplaceError) as error:
+    except (
+        RepoStandardsError,
+        MarketplaceError,
+        ValueError,
+        OSError,
+        subprocess.CalledProcessError,
+    ) as error:
         print(error, file=sys.stderr)
         return 1
     return 0
