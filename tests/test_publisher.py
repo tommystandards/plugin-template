@@ -252,6 +252,17 @@ def test_plan_completes_a_workflow_that_holds_part_of_the_template(
     assert f"tommystandards/plugin-template@{COMMIT}\n" in found[WORKFLOW]
 
 
+def test_plan_leaves_a_workflow_that_differs_only_in_comments(publisher: Path) -> None:
+    Publisher(publisher, "sample").apply(COMMIT)
+    path = publisher / WORKFLOW
+    path.write_text(
+        read(path).replace(f"@{COMMIT}\n", f"@{COMMIT}  # the template\n"),
+        encoding="utf-8",
+    )
+    assert WORKFLOW not in Publisher(publisher, "sample").plan(None).files
+    assert check(publisher).returncode == 0
+
+
 def test_plan_refuses_renovate_settings_in_package_json(publisher: Path) -> None:
     (publisher / "package.json").write_text(
         '{"renovate": {"ignoreDeps": ["left-pad"]}}\n', encoding="utf-8"

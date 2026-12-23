@@ -123,11 +123,24 @@ Setup refuses in these cases, before it writes anything, and says what to do.
 | A publisher keeps its own settings in a file setup refuses | Setup stops and writes nothing | The message names the file to move |
 | Renovate bumps the checkout pin in the workflow template | A test that held the old pin would fail | The test reads the pin from the template, and Renovate skips the placeholder commit |
 
-Tests cover each refusal and each write in `tests/test_publisher.py`, and the entry point's one-line errors.
+The check compares what the workflow says, so comments and quoting differ without failing it. Tests cover each refusal and each write in `tests/test_publisher.py`, and the entry point's one-line errors.
 
 ---
 
-## 5. Decisions for Tommy
+## 5. How it is built
+
+| Part | Answer |
+| --- | --- |
+| Package | The template's one Python package, `repo_standards` |
+| Modules | `publisher.py` holds the shape and setup, `updates.py` plans and writes client settings, `skill_names.py` runs the CI check |
+| Dependencies | `publisher` uses `updates` and `selection`, and nothing uses `publisher` but the check and the entry point |
+| Entry point | `setup-publisher`, started by `setup.sh` or `setup.ps1` |
+| Errors | Each refusal is a `PublisherError`, which the entry point prints in one line |
+| Libraries | PyYAML reads workflows, as `selection.py` already does |
+
+---
+
+## 6. Decisions for Tommy
 
 | Decision | Chosen here | Instead |
 | --- | --- | --- |
@@ -139,13 +152,13 @@ Setup itself pins only the template's published `main`.
 
 ---
 
-## 6. Open questions
+## 7. Open questions
 
 - [ ] Roll out one pull request per publisher once this merges (owner: Tommy)
 
 ---
 
-## 7. Glossary
+## 8. Glossary
 
 | Term | Meaning |
 | --- | --- |

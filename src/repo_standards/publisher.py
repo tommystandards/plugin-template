@@ -308,15 +308,17 @@ class Publisher:
         found = _Workflow.read(document)
         choices = [*found.plugins, *plugins]
         desired = found.text(commit or found.pins.get(_ACTION, _NO_COMMIT), choices)
+        wanted = yaml.safe_load(desired)
         if document is not None and not _within(
-            _comparable(document), _comparable(yaml.safe_load(desired))
+            _comparable(document), _comparable(wanted)
         ):
             raise PublisherError(
                 f"{path}: move what the template's workflow doesn't hold, such as "
                 "other jobs, steps, triggers or job settings, to another workflow, "
                 "such as ci.yml, keeping job names that rulesets require"
             )
-        return (None if desired == current else desired), choices
+        # The same settings in other quoting or with comments need no change.
+        return (None if document == wanted else desired), choices
 
     def _renovate_text(self) -> str | None:
         """The fixed `renovate.json`, or None when it already extends the preset."""

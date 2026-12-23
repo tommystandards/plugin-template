@@ -201,7 +201,7 @@ reviewed commit. It checks every `plugins/<plugin>/`. The action fails for:
   case, as the action or as a prefix. The check rejects `string` and `Spring`,
   but not every noun;
 - a publisher that differs from the shape `setup.sh` writes, except for the
-  commits it pins, which Renovate moves: client settings that don't select
+  commits it pins, which Renovate moves, and its comments and quoting: client settings that don't select
   `template` and `python`, a `skills.yml` other than the template's, a
   `renovate.json` without the tommystandards preset, or a `CLAUDE.md` other than
   `@AGENTS.md`;
