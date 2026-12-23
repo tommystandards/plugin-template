@@ -13,6 +13,7 @@
     "template@tommystandards": true,
     "agent@tommystandards": true,
     "dev@tommystandards": true,
-    "github@tommystandards": true
+    "github@tommystandards": true,
+    "bash@tommystandards": true
   }
 }

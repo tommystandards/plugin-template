@@ -12,6 +12,7 @@ dependencies = [
 
 [project.scripts]
 repo-standards = "repo_standards.cli:main"
+setup-publisher = "repo_standards.publisher:main"
 
 [dependency-groups]
 dev = [

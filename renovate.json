@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>tommystandards/renovate-config"]
+  "extends": ["github>tommystandards/renovate-config"],
+  "packageRules": [
+    {
+      "description": "The workflow template names a placeholder commit that setup fills in",
+      "matchPackageNames": ["tommystandards/plugin-template"],
+      "enabled": false
+    }
+  ]
 }

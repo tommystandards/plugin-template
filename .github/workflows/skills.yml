@@ -14,3 +14,11 @@ jobs:
       - run: uv run --locked ruff check src plugins tests
       - run: uv run --locked mypy --strict src plugins tests
       - run: uv run --locked pytest -q
+      - run: sudo apt-get install --yes --no-install-recommends shfmt
+      - run: |
+          mapfile -d '' -t files < <(shfmt -f=0 .)
+          for file in "${files[@]}"; do
+            bash -n -- "$file" || exit
+          done
+          shellcheck -- "${files[@]}" || exit
+          shfmt -d -- "${files[@]}"

@@ -19,3 +19,6 @@ enabled = true
 
 [plugins."github@tommystandards"]
 enabled = true
+
+[plugins."bash@tommystandards"]
+enabled = true

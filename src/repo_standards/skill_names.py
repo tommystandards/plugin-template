@@ -2,7 +2,6 @@
 
 import argparse
 import re
-import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -14,7 +13,6 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import MarkedYAMLError, YAMLError
 from tomlkit.exceptions import TOMLKitError
 
-from repo_standards.cli import update
 from repo_standards.errors import RepoStandardsError
 from repo_standards.plugin_layout import (
     Skill,
@@ -25,6 +23,8 @@ from repo_standards.plugin_layout import (
     root_problems,
 )
 from repo_standards.plugins import published_catalog
+from repo_standards.publisher import Publisher
+from repo_standards.updates import update
 
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # A fence may open on a list item and sit indented; a closer may be longer.
@@ -250,18 +250,25 @@ def main() -> int:
     args = parser.parse_args()
     try:
         catalog = published_catalog()
-        report = check(
-            args.root, args.repository_name or args.root.resolve().name, catalog
-        )
+        repository = args.repository_name or args.root.resolve().name
+        report = check(args.root, repository, catalog)
         for warning in report.warnings:
             print(f"warning: {warning}", file=sys.stderr)
-        # A publisher selects the template, so its tasks load where skills are written.
-        selected = list(dict.fromkeys([*args.select, TEMPLATE]))
-        if not update(args.root.resolve(), catalog, selected, False):
-            fix = ["repo-standards", "apply", str(args.root)]
-            for entry in selected:
-                fix.extend(["--select", entry])
-            raise ValueError("Run " + shlex.join(fix))
+        root = args.root.resolve()
+        shape = Publisher(root, repository).plan(None, args.select)
+        drift = [
+            f"{root / relative}: differs from the template's"
+            for relative in shape.files
+        ]
+        if not update(root, catalog, shape.plugins, False):
+            drift.append(
+                "Client settings differ from selecting " + ", ".join(shape.plugins)
+            )
+        if drift:
+            raise PluginCheckError(
+                "\n".join(drift) + "\nFrom a plugin-template checkout of origin/main, "
+                "run ./setup.sh with this repository's checkout."
+            )
     except (
         RepoStandardsError,
         MarketplaceError,

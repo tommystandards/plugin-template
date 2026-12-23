@@ -73,6 +73,29 @@ only plugin, so a skill's path has the same shape everywhere.
 - Every language has a `naming` convention, beside code-style, project-layout,
   domain-design, error-handling, testing, toolchain and dependency-selection.
 
+## Set up a publisher
+
+Bring a new or existing standards publisher to the shape every publisher shares
+with one command, run from a checkout of this template at `origin/main`. Use
+`setup.ps1` on Windows.
+
+```sh
+./setup.sh /path/to/rust-standards --select rust
+```
+
+It pins `.github/workflows/skills.yml` to this template's commit, makes
+`renovate.json` extend `github>tommystandards/renovate-config`, makes `CLAUDE.md` only
+`@AGENTS.md`, and selects `template`, `python` and the plugins the publisher's
+files call for in both clients' settings. `--select` adds a plugin file
+detection can't find, and the workflow keeps it. Running it again changes
+nothing. It stops for what needs a person: a `CLAUDE.md` and an `AGENTS.md` that
+both hold instructions, other jobs in `skills.yml`, which belong in another
+workflow under the same names, an action pinned to a tag, the template's action
+or reusable workflow in another workflow, or Renovate settings outside
+`renovate.json`, or a link where a file belongs. It leaves `.tjentic/config.toml`
+and the ruleset to a person.
+The [design](designs/publisher-setup.md) explains the shape.
+
 ## Set up a repository
 
 Select contributor standards for a new or existing repository with the
@@ -177,8 +200,11 @@ reviewed commit. It checks every `plugins/<plugin>/`. The action fails for:
   `gRPCing`. `something`, `anything`, `nothing` and `everything` fail in any
   case, as the action or as a prefix. The check rejects `string` and `Spring`,
   but not every noun;
-- client settings that don't select `template`, so its tasks load wherever
-  skills are written;
+- a publisher that differs from the shape `setup.sh` writes, except for the
+  commits it pins, which Renovate moves, and its comments and quoting: client settings that don't select
+  `template` and `python`, a `skills.yml` other than the template's, a
+  `renovate.json` without the tommystandards preset, or a `CLAUDE.md` other than
+  `@AGENTS.md`;
 - a rule that lives outside the skill that applies it: a file under
   `standards/convention/`, or a skill linking to Markdown in the repository
   outside its plugin's `skills/`. Write each convention in full in its own
@@ -191,7 +217,7 @@ It warns, without failing, when a language repository lacks a convention for
 code-style, naming, project-layout, domain-design, error-handling, testing,
 toolchain or dependency-selection. A repository counts as a language when the
 marketplace selects its main plugin from file names.
-[Consumer workflow](plugins/template/skills/tasks/new-skill/assets/check-plugin.yml)
+[Publisher workflow](src/repo_standards/workflow-templates/skills.yml)
 
 The action also checks the selected standards. Use the action input
 `check-skills: false` in ordinary repositories, and `select` to name plugins

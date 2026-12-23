@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 from marketplace.catalog import Catalog
 
-from repo_standards.cli import update
+from repo_standards.publisher import Publisher
+from repo_standards.updates import update, write
 
 MARKETPLACE_URL = "https://github.com/tommystandards/marketplace.git"
 
@@ -116,11 +117,27 @@ def make_plugin() -> Callable[..., Path]:
     return write
 
 
+COMMIT = "a" * 40
+
+
+def write_shape(root: Path) -> None:
+    """Write the template's shape except the client settings."""
+    (root / "AGENTS.md").write_text("# Working here\n", encoding="utf-8")
+    for relative, text in Publisher(root, "sample").plan(COMMIT).files.items():
+        write(root / relative, text)
+
+
+@pytest.fixture
+def publisher_files() -> Callable[[Path], None]:
+    return write_shape
+
+
 @pytest.fixture
 def select_template() -> Callable[..., None]:
-    """Select the template, and any other plugins, in a repository's settings."""
+    """Give a repository the template's shape, selecting any other plugins too."""
 
     def select(root: Path, *plugins: str) -> None:
-        update(root, None, ["template", *plugins], apply=True)
+        write_shape(root)
+        update(root, None, [*plugins, "template", "python"], apply=True)
 
     return select
