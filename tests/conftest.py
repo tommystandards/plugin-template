@@ -7,7 +7,7 @@ import pytest
 from marketplace.catalog import Catalog
 
 from repo_standards.cli import update, write
-from repo_standards.publisher import plan
+from repo_standards.publisher import Publisher
 
 MARKETPLACE_URL = "https://github.com/tjentic/marketplace.git"
 
@@ -123,7 +123,9 @@ COMMIT = "a" * 40
 def write_shape(root: Path) -> None:
     """Write the template's shape except the client settings."""
     (root / "AGENTS.md").write_text("# Working here\n", encoding="utf-8")
-    for relative, text in plan(root, "sample-standards", COMMIT).files.items():
+    for relative, text in (
+        Publisher(root, "sample-standards").plan(COMMIT).files.items()
+    ):
         write(root / relative, text)
 
 

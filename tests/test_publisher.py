@@ -14,9 +14,8 @@ from repo_standards.publisher import (
     RENOVATE,
     RENOVATE_PRESET,
     WORKFLOW,
+    Publisher,
     PublisherError,
-    apply,
-    plan,
     template_commit,
 )
 from repo_standards.selection import SelectionError
@@ -78,7 +77,7 @@ def check(root: Path) -> subprocess.CompletedProcess[str]:
 
 def test_apply_gives_a_bare_publisher_the_whole_shape(publisher: Path) -> None:
     assert check(publisher).returncode == 1
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     assert read(publisher / CLAUDE) == "@AGENTS.md\n"
     assert json.loads(read(publisher / RENOVATE))["extends"] == [RENOVATE_PRESET]
     assert f"tjentic/plugin-template@{COMMIT}\n" in read(publisher / WORKFLOW)
@@ -89,41 +88,41 @@ def test_apply_gives_a_bare_publisher_the_whole_shape(publisher: Path) -> None:
 
 
 def test_apply_twice_changes_nothing_the_second_time(publisher: Path) -> None:
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     before = snapshot(publisher)
-    apply(publisher, "sample-standards", COMMIT)
-    assert plan(publisher, "sample-standards", COMMIT).files == {}
+    Publisher(publisher, "sample-standards").apply(COMMIT)
+    assert Publisher(publisher, "sample-standards").plan(COMMIT).files == {}
     assert snapshot(publisher) == before
 
 
 def test_apply_moves_the_template_pin_and_keeps_the_selection(publisher: Path) -> None:
-    apply(publisher, "sample-standards", COMMIT, ["documentation"])
-    apply(publisher, "sample-standards", NEWER)
+    Publisher(publisher, "sample-standards").apply(COMMIT, ["documentation"])
+    Publisher(publisher, "sample-standards").apply(NEWER)
     text = read(publisher / WORKFLOW)
     assert f"tjentic/plugin-template@{NEWER}\n" in text
     assert text.endswith("select: |\n            documentation\n")
 
 
 def test_apply_keeps_a_newer_checkout_pin(publisher: Path) -> None:
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     path = publisher / WORKFLOW
     path.write_text(read(path).replace(CHECKOUT, NEWER), encoding="utf-8")
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     assert f"actions/checkout@{NEWER}\n" in read(path)
 
 
 def test_apply_with_an_unknown_plugin_writes_nothing(publisher: Path) -> None:
     before = snapshot(publisher)
     with pytest.raises(SelectionError, match="Unknown plugins: rsut"):
-        apply(publisher, "sample-standards", COMMIT, ["rsut"])
+        Publisher(publisher, "sample-standards").apply(COMMIT, ["rsut"])
     assert snapshot(publisher) == before
 
 
 def test_plan_without_a_commit_accepts_the_pinned_one(publisher: Path) -> None:
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     path = publisher / WORKFLOW
     path.write_text(read(path).replace(COMMIT, NEWER), encoding="utf-8")
-    assert plan(publisher, "sample-standards", None).files == {}
+    assert Publisher(publisher, "sample-standards").plan(None).files == {}
 
 
 @pytest.mark.parametrize(
@@ -138,12 +137,12 @@ def test_plan_without_a_commit_accepts_the_pinned_one(publisher: Path) -> None:
 def test_check_fails_each_drifted_part_until_apply(
     publisher: Path, relative: str, text: str
 ) -> None:
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     (publisher / relative).write_text(text, encoding="utf-8")
     result = check(publisher)
     assert result.returncode == 1
     assert "setup.sh" in result.stderr
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     assert check(publisher).returncode == 0
 
 
@@ -151,7 +150,7 @@ def test_apply_keeps_renovate_s_other_settings(publisher: Path) -> None:
     (publisher / RENOVATE).write_text(
         '{"extends": ["config:recommended"], "labels": ["deps"]}\n', encoding="utf-8"
     )
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     assert json.loads(read(publisher / RENOVATE)) == {
         "extends": [RENOVATE_PRESET, "config:recommended"],
         "labels": ["deps"],
@@ -163,7 +162,7 @@ def test_plan_reads_files_with_a_byte_order_mark(publisher: Path) -> None:
         f'\ufeff{{"extends": ["{RENOVATE_PRESET}"]}}\n', encoding="utf-8"
     )
     (publisher / CLAUDE).write_text("\ufeff@AGENTS.md\n", encoding="utf-8")
-    found = plan(publisher, "sample-standards", COMMIT).files
+    found = Publisher(publisher, "sample-standards").plan(COMMIT).files
     assert RENOVATE not in found
     assert CLAUDE not in found
 
@@ -172,7 +171,7 @@ def test_plan_refuses_another_renovate_file(publisher: Path) -> None:
     (publisher / ".github").mkdir()
     (publisher / ".github/renovate.json").write_text("{}\n", encoding="utf-8")
     with pytest.raises(PublisherError, match="move the Renovate settings"):
-        plan(publisher, "sample-standards", COMMIT)
+        Publisher(publisher, "sample-standards").plan(COMMIT)
 
 
 @pytest.mark.parametrize(
@@ -183,7 +182,7 @@ def test_plan_moves_claude_md_text_to_a_missing_agents_md(
 ) -> None:
     (publisher / AGENTS).unlink()
     (publisher / CLAUDE).write_text(claude, encoding="utf-8")
-    found = plan(publisher, "sample-standards", COMMIT).files
+    found = Publisher(publisher, "sample-standards").plan(COMMIT).files
     assert found[AGENTS] == "# Working on sample\n"
     assert found[CLAUDE] == "@AGENTS.md\n"
 
@@ -191,7 +190,7 @@ def test_plan_moves_claude_md_text_to_a_missing_agents_md(
 def test_plan_leaves_two_instruction_files_to_a_person(publisher: Path) -> None:
     (publisher / CLAUDE).write_text("# Other rules\n", encoding="utf-8")
     with pytest.raises(PublisherError, match="merge its instructions"):
-        plan(publisher, "sample-standards", COMMIT)
+        Publisher(publisher, "sample-standards").plan(COMMIT)
 
 
 @pytest.mark.parametrize(
@@ -212,7 +211,7 @@ def test_plan_refuses_a_workflow_it_would_cut(publisher: Path, jobs: str) -> Non
     path.parent.mkdir(parents=True)
     path.write_text("jobs:\n" + jobs, encoding="utf-8")
     with pytest.raises(PublisherError, match="move"):
-        plan(publisher, "sample-standards", COMMIT)
+        Publisher(publisher, "sample-standards").plan(COMMIT)
 
 
 def test_plan_refuses_the_action_in_another_workflow(publisher: Path) -> None:
@@ -223,11 +222,11 @@ def test_plan_refuses_the_action_in_another_workflow(publisher: Path) -> None:
         encoding="utf-8",
     )
     with pytest.raises(PublisherError, match="only from skills.yml"):
-        plan(publisher, "sample-standards", COMMIT)
+        Publisher(publisher, "sample-standards").plan(COMMIT)
 
 
 def test_plan_leaves_the_template_s_own_workflow(publisher: Path) -> None:
-    assert WORKFLOW not in plan(publisher, "plugin-template", COMMIT).files
+    assert WORKFLOW not in Publisher(publisher, "plugin-template").plan(COMMIT).files
 
 
 @pytest.fixture
@@ -265,20 +264,23 @@ def test_template_commit_reports_git_s_reason(tmp_path: Path) -> None:
 
 
 def test_plan_refuses_a_trigger_it_would_drop(publisher: Path) -> None:
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     path = publisher / WORKFLOW
     path.write_text(
         read(path).replace("merge_group]", "merge_group, schedule]"), encoding="utf-8"
     )
     with pytest.raises(PublisherError, match="move what"):
-        plan(publisher, "sample-standards", COMMIT)
+        Publisher(publisher, "sample-standards").plan(COMMIT)
 
 
 def test_plan_treats_an_empty_select_as_none(publisher: Path) -> None:
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     path = publisher / WORKFLOW
     path.write_text(read(path) + "        with:\n          select:\n", encoding="utf-8")
-    assert plan(publisher, "sample-standards", COMMIT).plugins == ("template", "python")
+    assert Publisher(publisher, "sample-standards").plan(COMMIT).plugins == (
+        "template",
+        "python",
+    )
 
 
 @pytest.mark.parametrize(
@@ -299,16 +301,16 @@ def test_plan_finds_the_action_in_another_workflow_by_its_yaml(
     )
     if found:
         with pytest.raises(PublisherError, match="only from skills.yml"):
-            plan(publisher, "sample-standards", COMMIT)
+            Publisher(publisher, "sample-standards").plan(COMMIT)
     else:
-        plan(publisher, "sample-standards", COMMIT)
+        Publisher(publisher, "sample-standards").plan(COMMIT)
 
 
 def test_apply_writes_nothing_when_a_folder_is_a_file(publisher: Path) -> None:
     (publisher / ".claude").write_text("", encoding="utf-8")
     before = snapshot(publisher)
     with pytest.raises(PublisherError, match="expected a folder"):
-        apply(publisher, "sample-standards", COMMIT)
+        Publisher(publisher, "sample-standards").apply(COMMIT)
     assert snapshot(publisher) == before
 
 
@@ -326,12 +328,12 @@ def test_apply_restores_the_files_it_wrote_when_a_write_fails(
 
     monkeypatch.setattr("repo_standards.publisher.write", fail_on_settings)
     with pytest.raises(PermissionError):
-        apply(publisher, "sample-standards", COMMIT)
+        Publisher(publisher, "sample-standards").apply(COMMIT)
     assert snapshot(publisher) == before
 
 
 def test_apply_creates_files_with_the_umask_s_mode(publisher: Path) -> None:
-    apply(publisher, "sample-standards", COMMIT)
+    Publisher(publisher, "sample-standards").apply(COMMIT)
     mask = os.umask(0)
     os.umask(mask)
     assert (publisher / RENOVATE).stat().st_mode & 0o777 == 0o666 & ~mask

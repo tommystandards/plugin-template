@@ -23,7 +23,7 @@ from repo_standards.plugin_layout import (
     root_problems,
 )
 from repo_standards.plugins import published_catalog
-from repo_standards.publisher import plan
+from repo_standards.publisher import Publisher
 
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # A fence may open on a list item and sit indented; a closer may be longer.
@@ -215,7 +215,7 @@ def main() -> int:
         for warning in report.warnings:
             print(f"warning: {warning}", file=sys.stderr)
         root = args.root.resolve()
-        shape = plan(root, repository, None, args.select)
+        shape = Publisher(root, repository).plan(None, args.select)
         drift = [
             f"{root / relative}: differs from the template's"
             for relative in shape.files
