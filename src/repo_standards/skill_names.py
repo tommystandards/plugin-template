@@ -7,12 +7,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
 from marketplace.catalog import Catalog
 from marketplace.errors import MarketplaceError
+from ruamel.yaml import YAML
+from ruamel.yaml.error import MarkedYAMLError, YAMLError
 from tomlkit.exceptions import TOMLKitError
 
-from repo_standards.cli import update
 from repo_standards.errors import RepoStandardsError
 from repo_standards.plugin_layout import (
     Skill,
@@ -24,6 +24,7 @@ from repo_standards.plugin_layout import (
 )
 from repo_standards.plugins import published_catalog
 from repo_standards.publisher import Publisher
+from repo_standards.updates import update
 
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # A fence may open on a list item and sit indented; a closer may be longer.
@@ -32,10 +33,10 @@ FENCE = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 LINK = re.compile(r"\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
+TRIGGER = re.compile(r"Use when (?!(?:some|any|no|every)thing\b)(?:\w+-)*\w+ing\b")
+# Claude Code drops descriptions when its skill listing outgrows its budget.
+DESCRIPTION_LIMIT = 250
 TEMPLATE = "template"
-HARNESS = re.compile(r"\bTJ(?:entic)?\b|`tj[ `]|\btj [a-z]")
-# The plugins that hold one setting; every other plugin is generic.
-SETTING_PLUGINS = frozenset({"company", "personal", "template", "work"})
 
 
 class PluginCheckError(RepoStandardsError):
@@ -50,13 +51,25 @@ class Report:
     warnings: list[str]
 
 
-def frontmatter(path: Path) -> dict[str, object]:
+def frontmatter(path: Path) -> dict[object, object]:
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
     if not lines or lines[0] != "---" or "---" not in lines[1:]:
         raise ValueError(f"{path}: missing YAML frontmatter")
     end = lines.index("---", 1)
-    fields = yaml.safe_load("\n".join(lines[1:end]))
+    # YAML 1.2 keeps `yes` and `on` as strings, and refuses a key named twice in a mapping.
+    reader = YAML(typ="safe", pure=True)
+    try:
+        fields = reader.load("\n".join(lines[1:end]))
+    except MarkedYAMLError as error:
+        line = error.problem_mark.line + 2 if error.problem_mark else 1
+        problem = error.problem
+        if error.context:
+            opened = error.context_mark.line + 2 if error.context_mark else line
+            problem = f"{error.context} at line {opened}: {problem}"
+        raise ValueError(f"{path}:{line}: {problem}") from error
+    except YAMLError as error:
+        raise ValueError(f"{path}: {error}") from error
     if not isinstance(fields, dict) or not any(
         line.strip() for line in lines[end + 1 :]
     ):
@@ -86,14 +99,21 @@ def pointers(root: Path, plugin: Path, skill: Path) -> list[str]:
     return found
 
 
-def harness_lines(text: str) -> list[int]:
-    """Numbers of the lines outside code fences that name TJentic or a `tj` command."""
-    prose = FENCE.sub(lambda fence: "\n" * fence[0].count("\n"), text)
-    return [
-        number
-        for number, line in enumerate(prose.splitlines(), 1)
-        if HARNESS.search(line)
-    ]
+def description_problems(path: Path, description: str) -> list[str]:
+    """Rules broken by a description, the text a host matches to load the skill."""
+    problems = []
+    description = description.strip()
+    if not TRIGGER.match(description):
+        problems.append(
+            f"{path}: start the description with 'Use when' and the agent's "
+            "action, such as 'Use when writing'"
+        )
+    if len(description) > DESCRIPTION_LIMIT:
+        problems.append(
+            f"{path}: shorten the description to {DESCRIPTION_LIMIT} characters, "
+            f"from {len(description)}"
+        )
+    return problems
 
 
 def is_language_repository(catalog: Catalog, repository: str) -> bool:
@@ -104,6 +124,23 @@ def is_language_repository(catalog: Catalog, repository: str) -> bool:
     )
 
 
+def _metadata_problems(path: Path, metadata: object) -> list[str]:
+    """A skill's metadata may only mark it always-on, which puts its text in every
+    agent's instructions where the agent's tooling reads the mark: `true` or `false`,
+    plain or quoted."""
+    if not isinstance(metadata, dict):
+        return [f"{path}: metadata is a mapping"]
+    problems = []
+    if extra := sorted(map(str, set(metadata) - {"always-on"})):
+        problems.append(
+            f"{path}: metadata holds only always-on, not " + ", ".join(extra)
+        )
+    mark = metadata.get("always-on", False)
+    if not isinstance(mark, bool) and mark not in ("true", "false"):
+        problems.append(f"{path}: metadata.always-on is true or false")
+    return problems
+
+
 def skill_problems(root: Path, plugin: Path, namespace: str, skill: Skill) -> list[str]:
     path = skill.path
     try:
@@ -111,11 +148,13 @@ def skill_problems(root: Path, plugin: Path, namespace: str, skill: Skill) -> li
     except ValueError as error:
         return [str(error)]
     problems: list[str] = []
-    if extra := sorted(set(fields) - {"name", "description"}):
+    if extra := sorted(map(str, set(fields) - {"name", "description", "metadata"})):
         problems.append(
-            f"{path}: frontmatter holds only name and description, not "
+            f"{path}: frontmatter holds only name, description and metadata, not "
             + ", ".join(extra)
         )
+    if "metadata" in fields:
+        problems.extend(_metadata_problems(path, fields["metadata"]))
     if (
         fields.get("name") != skill.name
         or not SLUG.fullmatch(skill.name)
@@ -127,17 +166,12 @@ def skill_problems(root: Path, plugin: Path, namespace: str, skill: Skill) -> li
     description = fields.get("description")
     if not isinstance(description, str) or not description.strip():
         problems.append(f"{path}: describe when to use the skill")
+    else:
+        problems.extend(description_problems(path, description))
     if linked := pointers(root, plugin, path):
         problems.append(
             f"{path}: put the rule in this skill instead of linking to "
             + ", ".join(linked)
-        )
-    if namespace not in SETTING_PLUGINS and (
-        lines := harness_lines(path.read_text(encoding="utf-8"))
-    ):
-        problems.append(
-            f"{path}: {namespace} is a generic plugin, so its skills name no "
-            "harness; lines " + ", ".join(map(str, lines))
         )
     return problems
 
@@ -167,9 +201,7 @@ def plugin_problems(root: Path, plugin: Path) -> tuple[list[Skill], list[str]]:
 
 def check(root: Path, repository: str, catalog: Catalog) -> Report:
     """Check every plugin under `plugins/`, and that the repository has no other."""
-    namespace = repository.removesuffix("-standards")
-    if repository == "plugin-template":
-        namespace = TEMPLATE
+    namespace = TEMPLATE if repository == "plugin-template" else repository
     identities: list[str] = []
     warnings: list[str] = []
     problems = root_problems(root)
@@ -220,8 +252,10 @@ def main() -> int:
             f"{root / relative}: differs from the template's"
             for relative in shape.files
         ]
-        if not update(root, catalog, list(shape.plugins), False):
-            drift.append("Client settings must select " + ", ".join(shape.plugins))
+        if not update(root, catalog, shape.plugins, False):
+            drift.append(
+                "Client settings differ from selecting " + ", ".join(shape.plugins)
+            )
         if drift:
             raise PluginCheckError(
                 "\n".join(drift) + "\nFrom a plugin-template checkout of origin/main, "
@@ -235,7 +269,6 @@ def main() -> int:
         TypeError,
         TOMLKitError,
         subprocess.CalledProcessError,
-        yaml.YAMLError,
     ) as error:
         print(error, file=sys.stderr)
         return 1

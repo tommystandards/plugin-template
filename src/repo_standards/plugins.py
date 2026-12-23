@@ -1,4 +1,4 @@
-"""Read the one list of tjentic plugins from the marketplace repository."""
+"""Read the one list of tommystandards plugins from the marketplace repository."""
 
 import subprocess
 from pathlib import Path

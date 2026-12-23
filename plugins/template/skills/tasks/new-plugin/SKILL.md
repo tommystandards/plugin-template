@@ -1,12 +1,12 @@
 ---
 name: new-plugin
-description: Use when creating a TJentic plugin, either inside an existing publisher or as a new publisher repository, with one stated purpose, and listing it in the marketplace.
+description: Use when creating a TJentic plugin, inside an existing publisher or as a new publisher repository, and listing it in the marketplace.
 ---
 
 # Create a plugin
 
 1. **Decide its purpose and audience** in one sentence: what it is for and where it loads, whether everywhere, at any employer, at the current employer only, in your own projects, or with one stack or framework. Apply [template:plugin-scope](../../conventions/plugin-scope/SKILL.md) to every rule you plan for it, and move a rule that doesn't hold everywhere it loads to that setting's plugin.
-2. **Choose its home**: `plugins/<plugin>/` in the publisher that owns its subject, or, only for a subject no publisher covers, a new repository named `<plugin>-standards`. Name the plugin as [template:naming](../../conventions/naming/SKILL.md) says.
+2. **Choose its home**: `plugins/<plugin>/` in the publisher that owns its subject, or, only for a subject no publisher covers, a new repository named `<plugin>`. Name the plugin as [template:naming](../../conventions/naming/SKILL.md) says.
 3. **Lay it out.** Create `plugins/<plugin>/.claude-plugin/plugin.json` and `plugins/<plugin>/.codex-plugin/plugin.json` with the same `name` and `description`, each listing `"skills": ["./skills/conventions/", "./skills/tasks/"]`, then make each skill with [template:new-skill](../new-skill/SKILL.md). Open the README and `AGENTS.md` with the purpose sentence.
 4. **For a new repository**, write its `AGENTS.md`, then run the template's `setup.sh` on it, as [template:new-skill](../new-skill/SKILL.md) says. Then add what setup leaves to a person: `.tjentic/config.toml` with its merge grant, and a default-branch ruleset requiring the `skills` check.
 5. **List it** once it is on its publisher's default branch, in the marketplace's `plugins.toml`, the one list projects select from and both hosts install from: its repository, `path` (`plugins/<plugin>`), `dependencies`, and `match` patterns only where file names identify it, as that repository's guide to adding a plugin says.

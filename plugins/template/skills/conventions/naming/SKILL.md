@@ -1,6 +1,6 @@
 ---
 name: naming
-description: Use when naming or renaming a skill or a plugin, or reviewing one's name.
+description: Use when naming or renaming a skill or plugin, or reviewing a skill's or plugin's name.
 ---
 
 # Skill and plugin names

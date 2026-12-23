@@ -1,7 +1,7 @@
 """Bring a standards publisher to the template's shape, and find where one differs.
 
 Every publisher shares this shape: a `skills.yml` workflow that runs this
-template's action at a pinned commit, Renovate's tjentic preset, `AGENTS.md`
+template's action at a pinned commit, Renovate's tommystandards preset, `AGENTS.md`
 with a `CLAUDE.md` that only imports it, and client settings that select
 `template` and `python`.
 """
@@ -11,7 +11,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
@@ -22,13 +22,13 @@ from marketplace.catalog import Catalog
 from marketplace.errors import MarketplaceError
 from tomlkit.exceptions import TOMLKitError
 
-from repo_standards.cli import planned_updates, setup_lock, write
 from repo_standards.errors import RepoStandardsError
 from repo_standards.plugins import published_catalog
+from repo_standards.updates import planned_updates, setup_lock, write
 
 WORKFLOW = ".github/workflows/skills.yml"
 RENOVATE = "renovate.json"
-RENOVATE_PRESET = "github>tjentic/renovate-config"
+RENOVATE_PRESET = "github>tommystandards/renovate-config"
 AGENTS = "AGENTS.md"
 CLAUDE = "CLAUDE.md"
 
@@ -45,7 +45,9 @@ _RENOVATE_ELSEWHERE = (
 )
 _RENOVATE_SCHEMA = "https://docs.renovatebot.com/renovate-schema.json"
 _IMPORT = "@AGENTS.md"
-_ACTION = "tjentic/plugin-template"
+# The spellings of the import that mean the same file.
+_IMPORTS = (_IMPORT, "@./AGENTS.md")
+_ACTION = "tommystandards/plugin-template"
 _TEMPLATE_REPOSITORY = "plugin-template"
 # The template's tasks write a publisher's skills, and every publisher runs
 # Python checks such as check_skills.py.
@@ -120,16 +122,17 @@ def _comparable(document: object) -> object:
 
 
 def _within(current: object, desired: object) -> bool:
-    """Whether every setting in `current` is also in `desired`, with the same value."""
+    """Whether every setting in `current` is also in `desired`, with the same value.
+
+    A list is within another when each of its items is within one of the other's.
+    """
     if isinstance(current, dict) and isinstance(desired, dict):
         return all(
             key in desired and _within(value, desired[key])
             for key, value in current.items()
         )
     if isinstance(current, list) and isinstance(desired, list):
-        return len(current) == len(desired) and all(
-            _within(item, other) for item, other in zip(current, desired, strict=True)
-        )
+        return all(any(_within(item, other) for other in desired) for item in current)
     return current == desired
 
 
@@ -240,7 +243,7 @@ class Publisher:
             # Rendering the settings first rejects unknown plugins before any write.
             try:
                 settings = planned_updates(
-                    self.root, catalog, list(found.plugins), planned=found.files
+                    self.root, catalog, found.plugins, planned=found.files
                 )
             # The settings code reports an unreadable settings file this way.
             except (ValueError, TypeError, TOMLKitError) as error:
@@ -270,7 +273,7 @@ class Publisher:
             return text
 
     def _workflow_text(
-        self, commit: str | None, plugins: list[str]
+        self, commit: str | None, plugins: Sequence[str]
     ) -> tuple[str | None, list[str]]:
         """The fixed `skills.yml`, or None when it matches, and every plugin it selects.
 
@@ -285,10 +288,22 @@ class Publisher:
             ):
                 raise PublisherError(
                     f"{other}: run the template's action only from skills.yml, "
-                    "carrying any select input there"
+                    "carrying any select input there, and delete a caller of its "
+                    "reusable workflow, requiring the `skills` check in the ruleset"
                 )
         current = self._read(WORKFLOW)
         document = None if current is None else _load_yaml(path, current)
+        if unpinned := [
+            use
+            for use in _uses(document)
+            if not _is_template(use)
+            and "@" in use
+            and not _COMMIT.fullmatch(use.partition("@")[2])
+        ]:
+            raise PublisherError(
+                f"{path}: pin {', '.join(unpinned)} to a full commit, as Renovate "
+                "moves pins, then run setup again"
+            )
         found = _Workflow.read(document)
         choices = [*found.plugins, *plugins]
         desired = found.text(commit or found.pins.get(_ACTION, _NO_COMMIT), choices)
@@ -304,9 +319,12 @@ class Publisher:
 
     def _renovate_text(self) -> str | None:
         """The fixed `renovate.json`, or None when it already extends the preset."""
-        if elsewhere := [
+        elsewhere = [
             name for name in _RENOVATE_ELSEWHERE if (self.root / name).exists()
-        ]:
+        ]
+        if self._in_package_json():
+            elsewhere.append("the renovate key of package.json")
+        if elsewhere:
             raise PublisherError(
                 f"{self.root}: move the Renovate settings in {', '.join(elsewhere)} "
                 f"into {RENOVATE}, then run setup again"
@@ -332,6 +350,15 @@ class Publisher:
         data["extends"].insert(0, RENOVATE_PRESET)
         return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
+    def _in_package_json(self) -> bool:
+        """Whether `package.json` holds Renovate settings, which `renovate.json` hides."""
+        text = self._read("package.json")
+        try:
+            data = None if text is None else json.loads(text)
+        except json.JSONDecodeError:
+            return False
+        return isinstance(data, dict) and "renovate" in data
+
     def _instruction_files(self) -> dict[str, str]:
         """Make `CLAUDE.md` only import `AGENTS.md`, moving its text there if alone."""
         agents = self._read(AGENTS)
@@ -339,7 +366,9 @@ class Publisher:
         changes = {}
         if claude != _IMPORT + "\n":
             own = "\n".join(
-                line for line in (claude or "").splitlines() if line.strip() != _IMPORT
+                line
+                for line in (claude or "").splitlines()
+                if line.strip() not in _IMPORTS
             ).strip()
             if own:
                 if (agents or "").strip():

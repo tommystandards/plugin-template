@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: tjentic/plugin-template@263de1807162ec32f9b23b1b55cd00ab383784d6
+      - uses: tommystandards/plugin-template@e537c37d599512a13bdeb4c055e857cad6dec02e
         with:
           check-skills: 'false'
           select: ${{ inputs.select }}

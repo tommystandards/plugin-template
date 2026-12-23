@@ -6,33 +6,33 @@ from pathlib import Path
 import pytest
 from marketplace.catalog import Catalog
 
-from repo_standards.cli import update, write
 from repo_standards.publisher import Publisher
+from repo_standards.updates import update, write
 
-MARKETPLACE_URL = "https://github.com/tjentic/marketplace.git"
+MARKETPLACE_URL = "https://github.com/tommystandards/marketplace.git"
 
 PLUGINS = """\
-name = "tjentic"
-display-name = "TJentic"
-owner = "TJentic"
-description = "A small stand-in for the tjentic marketplace's list."
+name = "tommystandards"
+display-name = "tommystandards"
+owner = "tommystandards"
+description = "A small stand-in for the tommystandards marketplace's list."
 
 [plugins.documentation]
-repository = "documentation-standards"
+repository = "documentation"
 
 [plugins.learning]
-repository = "learning-standards"
+repository = "learning"
 
 [plugins.python]
-repository = "python-standards"
+repository = "python"
 match = ["pyproject.toml", "*.py", "*.pyi"]
 
 [plugins.rust]
-repository = "rust-standards"
+repository = "rust"
 match = ["Cargo.toml", "*.rs"]
 
 [plugins.diesel]
-repository = "rust-standards"
+repository = "rust"
 path = "plugins/diesel"
 dependencies = ["rust"]
 
@@ -84,7 +84,7 @@ def catalog(published_marketplace: Path) -> Catalog:
 
 
 def skill_text(name: str, body: str = "Use it.", extra: str = "") -> str:
-    return f"---\nname: {name}\ndescription: Use for {name}.\n{extra}---\n\n{body}\n"
+    return f"---\nname: {name}\ndescription: Use when writing {name}.\n{extra}---\n\n{body}\n"
 
 
 @pytest.fixture
@@ -123,9 +123,7 @@ COMMIT = "a" * 40
 def write_shape(root: Path) -> None:
     """Write the template's shape except the client settings."""
     (root / "AGENTS.md").write_text("# Working here\n", encoding="utf-8")
-    for relative, text in (
-        Publisher(root, "sample-standards").plan(COMMIT).files.items()
-    ):
+    for relative, text in Publisher(root, "sample").plan(COMMIT).files.items():
         write(root / relative, text)
 
 
