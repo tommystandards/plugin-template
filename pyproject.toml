@@ -7,6 +7,7 @@ dependencies = [
     "tomlkit>=0.13,<1",
     "filelock>=4,<5",
     "marketplace",
+    "ruamel-yaml>=0.19.1",
 ]
 
 [project.scripts]
@@ -21,11 +22,11 @@ dev = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.13.1,<0.14"]
+requires = ["uv_build>=0.14,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "repo_standards"
 
 [tool.uv.sources]
-marketplace = { git = "https://github.com/tjentic/marketplace.git", rev = "78ba0ed17cca00ae9cfff9417078d7231751f0b7" }
+marketplace = { git = "https://github.com/tommystandards/marketplace.git", rev = "fd422e9d7b6535fadae073569889bade53cc3063" }

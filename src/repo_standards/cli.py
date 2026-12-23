@@ -15,9 +15,12 @@ from marketplace.errors import MarketplaceError
 from tomlkit.exceptions import TOMLKitError
 
 from repo_standards.errors import RepoStandardsError
+from repo_standards.plugins import published_catalog
 from repo_standards.selection import (
     CLAUDE,
+    CODEX,
     WORKFLOW,
+    is_moved_caller,
     render_updates,
     required_entries,
     workflow_text,
@@ -60,6 +63,7 @@ def update(
     workflow: bool = False,
 ) -> bool:
     paths = project_paths(root)
+    catalog = published_catalog() if catalog is None else catalog
     required = required_entries(paths, catalog, selected)
     if required:
         print(
@@ -69,13 +73,16 @@ def update(
     else:
         print("No standards selected.", file=sys.stderr)
     existing = {}
-    for relative in required:
+    for relative in (CLAUDE, CODEX):
         path = root / relative
         if path.is_symlink() or path.parent.is_symlink():
+            # With nothing selected for a linked file, there is nothing to add to it.
+            if relative not in required:
+                continue
             raise ValueError(f"Expected repository-owned settings at {path}")
         if path.exists():
             existing[relative] = path.read_text(encoding="utf-8-sig")
-    updates = render_updates(required, existing)
+    updates = render_updates(required, existing, catalog.name)
     if workflow:
         path = root / WORKFLOW
         if path.is_symlink() or any(
@@ -83,7 +90,9 @@ def update(
         ):
             raise ValueError(f"Expected repository-owned workflow at {path}")
         desired = workflow_text(selected)
-        if not path.exists():
+        if not path.exists() or is_moved_caller(
+            path.read_text(encoding="utf-8"), desired
+        ):
             updates[WORKFLOW] = desired
         elif path.read_text(encoding="utf-8") != desired:
             raise ValueError(

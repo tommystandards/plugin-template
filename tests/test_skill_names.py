@@ -20,7 +20,7 @@ SCRIPT = (
     ("plugin", "skill", "declared", "valid"),
     [
         ("documentation", "repository-readme", "repository-readme", True),
-        ("documentation-standards", "repository-readme", "repository-readme", False),
+        ("docs", "repository-readme", "repository-readme", False),
         (
             "documentation",
             "apply-documentation-standards",
@@ -56,7 +56,7 @@ def test_published_identity(
             str(SCRIPT),
             str(tmp_path),
             "--repository-name",
-            "documentation-standards",
+            "documentation",
         ],
         capture_output=True,
         text=True,
@@ -85,11 +85,11 @@ def test_python_hook_requires_project_plugins(
     valid: bool,
 ) -> None:
     make_plugin(tmp_path, "sample", ["tasks/run"])
-    template = {"template@tjentic": True}
+    template = {"template@tommystandards": True}
     hooks = tmp_path / "hooks"
     hooks.mkdir()
     (hooks / "startup.py").touch()
-    plugin = "python@tjentic"
+    plugin = "python@tommystandards"
     if claude_enabled is not None:
         (tmp_path / ".claude").mkdir()
         (tmp_path / ".claude/settings.json").write_text(
@@ -97,10 +97,10 @@ def test_python_hook_requires_project_plugins(
                 {
                     "enabledPlugins": {plugin: claude_enabled, **template},
                     "extraKnownMarketplaces": {
-                        "tjentic": {
+                        "tommystandards": {
                             "source": {
                                 "source": "github",
-                                "repo": "tjentic/marketplace",
+                                "repo": "tommystandards/marketplace",
                             }
                         }
                     },
@@ -111,10 +111,10 @@ def test_python_hook_requires_project_plugins(
     if codex_enabled is not None:
         (tmp_path / ".codex").mkdir()
         (tmp_path / ".codex/config.toml").write_text(
-            '[marketplaces.tjentic]\nsource_type = "git"\n'
-            'source = "https://github.com/tjentic/marketplace.git"\n'
+            '[marketplaces.tommystandards]\nsource_type = "git"\n'
+            'source = "https://github.com/tommystandards/marketplace.git"\n'
             f'[plugins."{plugin}"]\nenabled = {str(codex_enabled).lower()}\n'
-            '[plugins."template@tjentic"]\nenabled = true\n',
+            '[plugins."template@tommystandards"]\nenabled = true\n',
             encoding="utf-8",
         )
     result = subprocess.run(
@@ -216,7 +216,7 @@ def test_rules_live_in_their_skill(
             str(SCRIPT),
             str(tmp_path),
             "--repository-name",
-            "documentation-standards",
+            "documentation",
         ],
         capture_output=True,
         text=True,
@@ -242,7 +242,7 @@ def test_check_lists_every_skill_of_every_plugin(
     make_plugin(
         tmp_path, "diesel", ["conventions/persistence"], ["./skills/conventions/"]
     )
-    report = check(tmp_path, "rust-standards", catalog)
+    report = check(tmp_path, "rust", catalog)
     assert report.identities == ["diesel:persistence", "rust:testing", "rust:review"]
 
 
@@ -267,7 +267,7 @@ def test_check_reaches_framework_plugins(
         ["conventions/persistence", "flat"],
         ["./skills/conventions/"],
     )
-    assert failures(tmp_path, catalog, "rust-standards") == [
+    assert failures(tmp_path, catalog, "rust") == [
         f"{diesel}/skills/flat/SKILL.md: {PLACE}"
     ]
 
@@ -276,8 +276,8 @@ def test_check_requires_the_main_plugin_under_plugins(
     tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
 ) -> None:
     make_plugin(tmp_path, "diesel", ["conventions/persistence"])
-    [line] = failures(tmp_path, catalog, "rust-standards")
-    assert line.startswith(f"{tmp_path}/plugins/rust: rust-standards publishes")
+    [line] = failures(tmp_path, catalog, "rust")
+    assert line.startswith(f"{tmp_path}/plugins/rust: rust publishes")
 
 
 def test_check_rejects_a_plugin_or_skills_at_the_repository_root(
@@ -310,7 +310,7 @@ def test_check_names_a_plugin_by_its_folder(
             json.dumps({"name": "orm", "skills": ["./skills/conventions/"]}),
             encoding="utf-8",
         )
-    assert failures(tmp_path, catalog, "rust-standards") == [
+    assert failures(tmp_path, catalog, "rust") == [
         f"{diesel}/{manifest}/plugin.json: expected plugin namespace 'diesel', "
         "found 'orm'"
         for manifest in (".claude-plugin", ".codex-plugin")
@@ -378,19 +378,111 @@ def test_check_accepts_one_path_string_and_rejects_a_missing_manifest(
     ]
 
 
-def test_check_allows_only_name_and_description_in_frontmatter(
+def test_check_allows_only_name_description_and_metadata_in_frontmatter(
     tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
 ) -> None:
     plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
     path = plugin / "skills/conventions/testing/SKILL.md"
     path.write_text(
         "---\nname: testing\ndescription: Use when writing tests.\nkind: convention\n"
-        "metadata:\n  owner: me\n---\nTest it.\n",
+        "metadata:\n  owner: me\n  always-on: yes please\n---\nTest it.\n",
         encoding="utf-8",
     )
     assert failures(tmp_path, catalog) == [
-        f"{path}: frontmatter holds only name and description, not kind, metadata"
+        f"{path}: frontmatter holds only name, description and metadata, not kind",
+        f"{path}: metadata holds only always-on, not owner",
+        f"{path}: metadata.always-on is true or false",
     ]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "problem"),
+    [
+        ("metadata: always-on", ": metadata is a mapping"),
+        ("metadata:", ": metadata is a mapping"),
+        ("metadata:\n  always-on: yes", ": metadata.always-on is true or false"),
+        ("metadata:\n  always-on: 1", ": metadata.always-on is true or false"),
+        ("metadata:\n  on: true", ": metadata holds only always-on, not on"),
+        (
+            "metadata:\n  1: a\n  owner: b",
+            ": metadata holds only always-on, not 1, owner",
+        ),
+        (
+            "metadata:\n  always-on: true\n  always-on: false",
+            (
+                ':6: while constructing a mapping at line 5: found duplicate key "always-on" '
+                'with value "False" '
+                '(original value: "True")'
+            ),
+        ),
+        (
+            'note: "never\n  closed',
+            ":5: while scanning a quoted scalar at line 4: found unexpected end of stream",
+        ),
+        ("metadata: &a [*a]", ": metadata is a mapping"),
+        (
+            "metadata: &a {always-on: *a}",
+            ": metadata.always-on is true or false",
+        ),
+        (
+            "kind: &a [*a]",
+            ": frontmatter holds only name, description and metadata, not kind",
+        ),
+    ],
+)
+def test_check_names_the_file_of_metadata_it_refuses(
+    tmp_path: Path,
+    make_plugin: Callable[..., Path],
+    catalog: Catalog,
+    metadata: str,
+    problem: str,
+) -> None:
+    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
+    path = plugin / "skills/conventions/testing/SKILL.md"
+    path.write_text(
+        f"---\nname: testing\ndescription: Use when writing tests.\n{metadata}\n---\nTest it.\n",
+        encoding="utf-8",
+    )
+    assert failures(tmp_path, catalog) == [f"{path}{problem}"]
+
+
+def test_check_names_the_file_of_a_yaml_error_that_has_no_line_mark(
+    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
+) -> None:
+    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
+    path = plugin / "skills/conventions/testing/SKILL.md"
+    path.write_text(
+        "---\nname: testing\ndescription: Use when writing tests.\nnote: \x07\n---\n"
+        "Test it.\n",
+        encoding="utf-8",
+    )
+    assert failures(tmp_path, catalog) == [
+        f"{path}: unacceptable character #x0007: special characters are not allowed",
+        '  in "<unicode string>", position 57',
+    ]
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        "metadata:\n  always-on: true",
+        "metadata:\n  always-on: false",
+        'metadata:\n  always-on: "true"',
+        "metadata: {always-on: true}",
+        "metadata:\n  always-on: true  # every reply",
+    ],
+)
+def test_check_accepts_a_skill_marked_always_on(
+    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog, metadata: str
+) -> None:
+    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
+    path = plugin / "skills/conventions/testing/SKILL.md"
+    path.write_text(
+        f"---\nname: testing\ndescription: Use when writing tests.\n{metadata}\n---\n"
+        "Test it.\n\n    always-on: yes\n",
+        encoding="utf-8",
+    )
+    assert check(tmp_path, "sample", catalog).identities == ["sample:testing"]
 
 
 @pytest.mark.parametrize(
@@ -490,49 +582,6 @@ def test_check_requires_a_skill_in_each_plugin(
     ]
 
 
-@pytest.mark.parametrize(
-    ("frontmatter", "reason"),
-    [
-        (
-            "name: testing\ndescription: Use when writing: tests: here",
-            "mapping values are not allowed here on line 3",
-        ),
-        (
-            'description: "Use when writing\nname: testing',
-            (
-                "while scanning a quoted scalar on line 2, "
-                "found unexpected end of stream on line 3"
-            ),
-        ),
-        (
-            "name: testing\ndescription: Use when writing \x07 tests.",
-            "unacceptable character #x0007: special characters are not allowed on line 3",
-        ),
-        (
-            "name: testing\ndescription: Use when writing \x0c tests.",
-            "unacceptable character #x000c: special characters are not allowed on line 3",
-        ),
-    ],
-)
-def test_check_names_the_skill_whose_frontmatter_is_not_yaml(
-    tmp_path: Path,
-    make_plugin: Callable[..., Path],
-    catalog: Catalog,
-    frontmatter: str,
-    reason: str,
-) -> None:
-    plugin = make_plugin(tmp_path, "sample", ["conventions/testing", "tasks/repeat"])
-    path = plugin / "skills/conventions/testing/SKILL.md"
-    path.write_text(f"---\n{frontmatter}\n---\nTest it.\n", encoding="utf-8")
-    (plugin / "skills/tasks/repeat/SKILL.md").write_text(
-        "---\nname: repeat\ndescription: Repeat it.\n---\nRepeat it.\n",
-        encoding="utf-8",
-    )
-    lines = failures(tmp_path, catalog)
-    assert f"{path}: frontmatter is not valid YAML: {reason}" in lines
-    assert any("repeat/SKILL.md: start the description" in line for line in lines)
-
-
 def test_check_reports_every_problem_at_once(
     tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
 ) -> None:
@@ -549,7 +598,7 @@ def test_language_repository_warns_about_each_missing_core_convention(
         "python",
         [f"conventions/{name}" for name in present] + ["tasks/review"],
     )
-    report = check(tmp_path, "python-standards", catalog)
+    report = check(tmp_path, "python", catalog)
     assert report.warnings == [
         "python lacks the core conventions: "
         + ", ".join(name for name in CORE_CONVENTIONS if name not in present)
@@ -561,21 +610,17 @@ def test_language_repository_with_every_core_convention_is_quiet(
     tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
 ) -> None:
     make_plugin(tmp_path, "python", [f"conventions/{n}" for n in CORE_CONVENTIONS])
-    assert check(tmp_path, "python-standards", catalog).warnings == []
+    assert check(tmp_path, "python", catalog).warnings == []
 
 
-@pytest.mark.parametrize(
-    "repository", ["documentation-standards", "unlisted-standards"]
-)
+@pytest.mark.parametrize("repository", ["documentation", "unlisted"])
 def test_other_repositories_are_not_asked_for_core_conventions(
     tmp_path: Path,
     make_plugin: Callable[..., Path],
     catalog: Catalog,
     repository: str,
 ) -> None:
-    make_plugin(
-        tmp_path, repository.removesuffix("-standards"), ["conventions/testing"]
-    )
+    make_plugin(tmp_path, repository, ["conventions/testing"])
     assert check(tmp_path, repository, catalog).warnings == []
 
 
@@ -586,7 +631,7 @@ def test_a_framework_plugin_is_not_asked_for_core_conventions(
     make_plugin(
         tmp_path, "diesel", ["conventions/persistence"], ["./skills/conventions/"]
     )
-    assert check(tmp_path, "rust-standards", catalog).warnings == []
+    assert check(tmp_path, "rust", catalog).warnings == []
 
 
 def test_command_prints_warnings_and_still_passes(
@@ -602,7 +647,7 @@ def test_command_prints_warnings_and_still_passes(
             str(SCRIPT),
             str(tmp_path),
             "--repository-name",
-            "python-standards",
+            "python",
         ],
         capture_output=True,
         text=True,
