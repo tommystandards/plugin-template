@@ -495,6 +495,8 @@ def test_check_accepts_a_skill_marked_always_on(
         ("Use for tests.", False),
         ("Use when the user asks for tests.", False),
         ("Use when using a mock or re-running a job.", True),
+        ("Use when syncing files or typing a command.", True),
+        ("Use when sshing into a host.", False),
         ("Use when e2e-testing a service or CI-debugging a job.", True),
         ("Use when Dockerizing a service or SSHing into a host.", True),
         ("Use when SOMETHing fails.", False),

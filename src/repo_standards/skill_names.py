@@ -113,7 +113,8 @@ def description_problems(path: Path, description: str) -> list[str]:
     if not TRIGGER.match(description):
         problems.append(
             f"{path}: start the description with 'Use when' and the agent's "
-            "action, such as 'Use when writing'"
+            "action, a word ending in 'ing' with a vowel or two capitals before "
+            "it, such as 'Use when writing' or 'Use when SSHing'"
         )
     if len(description) > DESCRIPTION_LIMIT:
         problems.append(
