@@ -31,7 +31,7 @@ runs:
           true)
             uv run --no-dev --locked --project "$GITHUB_ACTION_PATH" python \
               "$GITHUB_ACTION_PATH/plugins/template/skills/tasks/new-skill/scripts/check_skills.py" . \
-              --repository-name "${GITHUB_REPOSITORY#*/}" "${args[@]}"
+              --repository-name "$GITHUB_REPOSITORY" "${args[@]}"
             ;;
           false)
             uv run --no-dev --locked --project "$GITHUB_ACTION_PATH" repo-standards check . "${args[@]}"

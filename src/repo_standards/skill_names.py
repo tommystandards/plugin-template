@@ -207,9 +207,33 @@ def plugin_problems(root: Path, plugin: Path) -> tuple[list[Skill], list[str]]:
     return skills, problems
 
 
+def main_plugin(owner: str, name: str) -> str:
+    """The plugin a repository must publish: its own name, with two exceptions.
+
+    `plugin-template` publishes `template`. `standards` names no subject, so that
+    repository publishes its owner's plugin.
+    """
+    match name:
+        case "plugin-template":
+            return TEMPLATE
+        case "standards" if owner:
+            return owner.lower()
+        case "standards":
+            raise PluginCheckError(
+                "standards publishes the plugin named for its owner: "
+                "pass --repository-name <owner>/standards"
+            )
+        case _:
+            return name
+
+
 def check(root: Path, repository: str, catalog: Catalog) -> Report:
-    """Check every plugin under `plugins/`, and that the repository has no other."""
-    namespace = TEMPLATE if repository == "plugin-template" else repository
+    """Check every plugin under `plugins/`, and that the main one is there.
+
+    `repository` is the GitHub repository's name, with or without its owner.
+    """
+    owner, _, name = repository.rpartition("/")
+    namespace = main_plugin(owner, name)
     identities: list[str] = []
     warnings: list[str] = []
     problems = root_problems(root)
@@ -231,7 +255,7 @@ def check(root: Path, repository: str, catalog: Catalog) -> Report:
         if (
             plugin.name == namespace
             and skills
-            and is_language_repository(catalog, repository)
+            and is_language_repository(catalog, name)
             and (missing := missing_core_conventions(skills))
         ):
             warnings.append(
@@ -245,7 +269,11 @@ def check(root: Path, repository: str, catalog: Catalog) -> Report:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("--repository-name", help="GitHub repository name")
+    parser.add_argument(
+        "--repository-name",
+        help="GitHub repository name, as NAME or OWNER/NAME; "
+        "a repository named standards needs its owner",
+    )
     parser.add_argument("--select", action="append", default=[])
     args = parser.parse_args()
     try:

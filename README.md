@@ -49,8 +49,10 @@ only plugin, so a skill's path has the same shape everywhere.
 ```
 
 - The main plugin is named for its repository: `tommystandards/rust` holds
-  `plugins/rust/`. The one exception is `plugin-template`, whose plugin is
-  `template`. A framework, such as `diesel`, is another folder under `plugins/`.
+  `plugins/rust/`. There are two exceptions: `plugin-template` holds `template`,
+  and a repository named `standards` holds the plugin named for its organisation,
+  as `tjentic/standards` holds `plugins/tjentic/`. A framework, such as `diesel`,
+  is another folder under `plugins/`.
 - A skill is a convention (a rule work follows, which opens with `Owns …`) or a
   task (a procedure that needs judgement). Nothing else is a skill.
   Deterministic steps are code, in `src/<package>/` or a script beside a task,
@@ -147,8 +149,9 @@ files.
 
 ## Check a plugin
 
-Run the checker from this checkout against a plugin directory. Pass the
-repository name explicitly when the checkout directory has a different name.
+Run the checker from this checkout against a plugin directory. Pass
+`--repository-name <owner>/<repository>` when the checkout directory has a
+different name or the repository is named `standards`.
 
 ```sh
 uv run --locked python plugins/template/skills/tasks/new-skill/scripts/check_skills.py /path/to/documentation
@@ -159,7 +162,8 @@ out the consumer and run the `tommystandards/plugin-template` action pinned to a
 reviewed commit. It checks every `plugins/<plugin>/`. The action fails for:
 
 - a plugin manifest or a `skills/` folder at the repository root, or no plugin at
-  `plugins/<name>/` for the repository's own name;
+  `plugins/<name>/` for the repository's own name, or its organisation's when the
+  repository is named `standards`;
 - a `SKILL.md` outside `skills/conventions/<name>/` and `skills/tasks/<name>/`
   of a plugin, including `skills/<name>/` and anything deeper;
 - a manifest that doesn't list each of those folders the plugin uses, in either
