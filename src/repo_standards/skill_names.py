@@ -207,33 +207,32 @@ def plugin_problems(root: Path, plugin: Path) -> tuple[list[Skill], list[str]]:
     return skills, problems
 
 
-def main_plugin(owner: str, name: str) -> str:
+def _main_plugin(owner: str, name: str) -> str:
     """The plugin a repository must publish: its own name, with two exceptions.
 
     `plugin-template` publishes `template`. `standards` names no subject, so that
     repository publishes its owner's plugin.
     """
-    match name:
-        case "plugin-template":
-            return TEMPLATE
-        case "standards" if owner:
-            return owner.lower()
-        case "standards":
-            raise PluginCheckError(
-                "standards publishes the plugin named for its owner: "
-                "pass --repository-name <owner>/standards"
-            )
-        case _:
-            return name
+    if name == "plugin-template":
+        return TEMPLATE
+    if name != "standards":
+        return name
+    if not owner:
+        raise PluginCheckError(
+            "standards publishes the plugin named for its owner: "
+            "pass --repository-name <owner>/standards"
+        )
+    return owner
 
 
 def check(root: Path, repository: str, catalog: Catalog) -> Report:
     """Check every plugin under `plugins/`, and that the main one is there.
 
-    `repository` is the GitHub repository's name, with or without its owner.
+    `repository` is the GitHub repository's name, with or without its owner. GitHub
+    ignores its case, and plugin names are lowercase.
     """
-    owner, _, name = repository.rpartition("/")
-    namespace = main_plugin(owner, name)
+    owner, _, name = repository.lower().rpartition("/")
+    namespace = _main_plugin(owner, name)
     identities: list[str] = []
     warnings: list[str] = []
     problems = root_problems(root)

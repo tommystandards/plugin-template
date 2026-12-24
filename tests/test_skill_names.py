@@ -284,7 +284,8 @@ def test_check_requires_the_main_plugin_under_plugins(
     ("repository", "plugin"),
     [
         ("tjentic/standards", "tjentic"),
-        ("Example/standards", "example"),
+        ("Example/Standards", "example"),
+        ("tommystandards/Rust", "rust"),
         ("tommystandards/rust", "rust"),
         ("rust", "rust"),
         ("tommystandards/plugin-template", "template"),
