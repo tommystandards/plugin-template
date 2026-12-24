@@ -5,9 +5,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from marketplace.catalog import Catalog
 
 from repo_standards.plugin_layout import CORE_CONVENTIONS
+from repo_standards.plugins import Catalog
 from repo_standards.skill_names import PluginCheckError, check
 
 SCRIPT = (

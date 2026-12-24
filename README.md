@@ -92,7 +92,8 @@ Pass `--select PLUGIN` to either command for a planned stack in an empty repo
 or an opt-in plugin, such as `--select diesel`. Repeat the option for multiple
 plugins. Names are plain plugin names from the marketplace's list. With
 `--workflow`, setup writes a pinned CI caller and carries these choices into
-future checks. File detection includes tracked and unignored working files at
+future checks. A caller it wrote keeps whatever commit it names, which Renovate
+moves; one edited in any other way is reported for you to merge. File detection includes tracked and unignored working files at
 any depth.
 
 Applying writes the same selection for each host and preserves unrelated

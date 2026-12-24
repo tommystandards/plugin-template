@@ -10,10 +10,15 @@ from typing import Any
 
 import tomlkit
 import yaml
-from marketplace.catalog import ORGANIZATION, Catalog, repository_url
 
 from repo_standards.errors import RepoStandardsError
-from repo_standards.plugins import MARKETPLACE_REPOSITORY, published_catalog
+from repo_standards.plugins import (
+    MARKETPLACE_REPOSITORY,
+    ORGANIZATION,
+    Catalog,
+    published_catalog,
+    repository_url,
+)
 
 CLAUDE = ".claude/settings.json"
 CODEX = ".codex/config.toml"
@@ -300,6 +305,15 @@ def is_moved_caller(existing: str, desired: str) -> bool:
         and MOVED_CALLER.search(existing) is not None
         and MOVED_CALLER.sub(uses.group(0), existing) == desired
     )
+
+
+def is_repinned_caller(existing: str, desired: str) -> bool:
+    """Whether `existing` is `desired` but for the commit it calls.
+
+    Renovate moves that pin. A commit hash doesn't say which of two is newer, so the
+    caller keeps the one it has.
+    """
+    return CALLER.sub("", existing) == CALLER.sub("", desired)
 
 
 def workflow_text(selected: Iterable[str] = ()) -> str:

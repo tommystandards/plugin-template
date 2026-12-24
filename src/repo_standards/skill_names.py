@@ -8,8 +8,6 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from marketplace.catalog import Catalog
-from marketplace.errors import MarketplaceError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import MarkedYAMLError, YAMLError
 from tomlkit.exceptions import TOMLKitError
@@ -24,7 +22,7 @@ from repo_standards.plugin_layout import (
     plugin_roots,
     root_problems,
 )
-from repo_standards.plugins import published_catalog
+from repo_standards.plugins import Catalog, published_catalog
 
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # A fence may open on a list item and sit indented; a closer may be longer.
@@ -291,7 +289,6 @@ def main() -> int:
             raise ValueError("Run " + shlex.join(fix))
     except (
         RepoStandardsError,
-        MarketplaceError,
         OSError,
         ValueError,
         TypeError,

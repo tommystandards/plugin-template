@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 import tomlkit
-from marketplace.catalog import Catalog
 
+from repo_standards.plugins import Catalog
 from repo_standards.selection import (
     CLAUDE,
     CODEX,

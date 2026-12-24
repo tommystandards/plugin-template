@@ -4,9 +4,9 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import pytest
-from marketplace.catalog import Catalog
 
 from repo_standards.cli import update
+from repo_standards.plugins import Catalog
 
 MARKETPLACE_URL = "https://github.com/tommystandards/marketplace.git"
 
@@ -75,6 +75,23 @@ def published_marketplace(
     monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.{remote.as_uri()}.insteadOf")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", MARKETPLACE_URL)
     return remote
+
+
+@pytest.fixture
+def publish(published_marketplace: Path) -> Callable[[str | bytes | None], None]:
+    """Replace the stand-in marketplace's list, or remove it with `None`."""
+
+    def commit(listing: str | bytes | None) -> None:
+        path = published_marketplace / "plugins.toml"
+        if listing is None:
+            path.unlink()
+        elif isinstance(listing, bytes):
+            path.write_bytes(listing)
+        else:
+            path.write_text(listing, encoding="utf-8")
+        git(published_marketplace, "commit", "-q", "-am", "Change the list")
+
+    return commit
 
 
 @pytest.fixture

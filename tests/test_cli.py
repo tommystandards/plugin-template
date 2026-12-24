@@ -192,6 +192,54 @@ def test_a_caller_generated_before_the_move_is_replaced(tmp_path: Path) -> None:
     assert (tmp_path / WORKFLOW).read_text(encoding="utf-8") == current
 
 
+def pinned_at(workflow: str, commit: str) -> str:
+    return workflow.replace(workflow.split("@")[1][:40], commit)
+
+
+@pytest.mark.parametrize(
+    "commit",
+    ["e66988d419112eba6a657a8f7434f9cbddcb0dbe", "a" * 40],
+    ids=["previous", "other"],
+)
+def test_a_caller_at_another_commit_is_left_to_renovate(
+    tmp_path: Path, commit: str
+) -> None:
+    args = ["--select", "learning", "--workflow"]
+    assert command(tmp_path, "apply", *args).returncode == 0
+    repinned = pinned_at((tmp_path / WORKFLOW).read_text(encoding="utf-8"), commit)
+    (tmp_path / WORKFLOW).write_text(repinned, encoding="utf-8")
+    assert command(tmp_path, "check", *args).returncode == 0
+    (tmp_path / CLAUDE).unlink()
+    assert command(tmp_path, "apply", *args).returncode == 0
+    assert claude_plugins(tmp_path) == {"learning@tommystandards"}
+    assert (tmp_path / WORKFLOW).read_text(encoding="utf-8") == repinned
+
+
+@pytest.mark.parametrize(
+    ("generated", "edited"),
+    [
+        ("learning", "documentation"),
+        ("jobs:", "env: {}\njobs:"),
+        ("repository-standards.yml@", "repository-standards.yml@main # "),
+        ("tommystandards/plugin-template", "someone/plugin-template"),
+    ],
+    ids=["inputs", "added-key", "branch", "fork"],
+)
+def test_an_edited_caller_is_refused(
+    tmp_path: Path, generated: str, edited: str
+) -> None:
+    args = ["--select", "learning", "--workflow"]
+    assert command(tmp_path, "apply", *args).returncode == 0
+    workflow = (tmp_path / WORKFLOW).read_text(encoding="utf-8")
+    changed = pinned_at(workflow, "a" * 40).replace(generated, edited)
+    (tmp_path / WORKFLOW).write_text(changed, encoding="utf-8")
+    for mode in ("check", "apply"):
+        result = command(tmp_path, mode, *args)
+        assert result.returncode == 1
+        assert "differs" in result.stderr
+    assert (tmp_path / WORKFLOW).read_text(encoding="utf-8") == changed
+
+
 def test_workflow_without_a_selection_passes_no_inputs(tmp_path: Path) -> None:
     assert (
         command(tmp_path, "apply", "--select", "learning", "--workflow").returncode == 0
