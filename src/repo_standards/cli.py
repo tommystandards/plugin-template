@@ -10,12 +10,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory, gettempdir
 
 from filelock import FileLock
-from marketplace.catalog import Catalog
-from marketplace.errors import MarketplaceError
 from tomlkit.exceptions import TOMLKitError
 
 from repo_standards.errors import RepoStandardsError
-from repo_standards.plugins import published_catalog
+from repo_standards.plugins import Catalog, published_catalog
 from repo_standards.selection import (
     CLAUDE,
     CODEX,
@@ -150,7 +148,6 @@ def main() -> int:
             return 1
     except (
         RepoStandardsError,
-        MarketplaceError,
         ValueError,
         TypeError,
         OSError,

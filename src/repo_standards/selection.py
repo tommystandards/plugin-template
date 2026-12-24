@@ -10,10 +10,15 @@ from typing import Any
 
 import tomlkit
 import yaml
-from marketplace.catalog import ORGANIZATION, Catalog, repository_url
 
 from repo_standards.errors import RepoStandardsError
-from repo_standards.plugins import MARKETPLACE_REPOSITORY, published_catalog
+from repo_standards.plugins import (
+    MARKETPLACE_REPOSITORY,
+    ORGANIZATION,
+    Catalog,
+    published_catalog,
+    repository_url,
+)
 
 CLAUDE = ".claude/settings.json"
 CODEX = ".codex/config.toml"

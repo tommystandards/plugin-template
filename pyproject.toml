@@ -6,8 +6,8 @@ dependencies = [
     "pyyaml>=6.0.3,<7",
     "tomlkit>=0.13,<1",
     "filelock>=4,<5",
-    "marketplace",
     "ruamel-yaml>=0.19.1",
+    "pydantic>=2.14.4",
 ]
 
 [project.scripts]
@@ -27,6 +27,3 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "repo_standards"
-
-[tool.uv.sources]
-marketplace = { git = "https://github.com/tommystandards/marketplace.git", rev = "c0274d39e5b30c38fdb6523449f163c6ef702993" }
