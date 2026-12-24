@@ -13,8 +13,9 @@ SCRIPT = (
 LISTING = (
     "- rust:testing: Use when writing Rust tests.\n"
     "- rust:naming\n"
-    "- ship-local (ship): Commit and push.\nTRIGGER when asked."
+    "- ship-local (ship): Commit and push. Use when:\n- reviewing: any diff"
 )
+NAMES = ["rust:testing", "rust:naming", "ship-local"]
 
 
 def run(*arguments: object) -> subprocess.CompletedProcess[str]:
@@ -47,10 +48,17 @@ def transcript(tmp_path: Path) -> Path:
                     "cwd": "/old/repo",
                     "message": {"content": "Write the parser"},
                 },
-                said("user", {"type": "text", "text": "in /old/repo/src"}),
+                said(
+                    "user",
+                    {"type": "text", "text": "in /old/repo/src, not /old/repo-docs"},
+                ),
                 {
                     "type": "attachment",
-                    "attachment": {"type": "skill_listing", "content": LISTING},
+                    "attachment": {
+                        "type": "skill_listing",
+                        "content": LISTING,
+                        "names": NAMES,
+                    },
                 },
                 {
                     "type": "api-request-shape",
@@ -106,19 +114,83 @@ def test_instructions_prints_the_recorded_system_prompt(transcript: Path) -> Non
     assert run("instructions", transcript).stdout == "Always rule\n"
 
 
-def test_cut_moves_the_conversation_before_the_line_to_the_new_folder(
-    transcript: Path, tmp_path: Path
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        (said("user", {"type": "text", "text": "Go on"}), "USER Go on"),
+        (
+            said("user", {"type": "text", "text": "<command-name>/x:y</command-name>"}),
+            "USER TYPED /x:y",
+        ),
+        (
+            {
+                "type": "attachment",
+                "attachment": {
+                    "type": "queued_command",
+                    "commandMode": "prompt",
+                    "prompt": "Add tests too",
+                },
+            },
+            "USER Add tests too",
+        ),
+        (said("user", {"type": "text", "text": "Hidden"}, isMeta=True), None),
+        (said("user", {"type": "text", "text": "Sum"}, isCompactSummary=True), None),
+        (said("user", {"type": "text", "text": "<task-notification>x"}), None),
+        (
+            said(
+                "assistant",
+                call("Read", file_path="C:\\p\\skills\\testing\\SKILL.md"),
+            ),
+            "NAMED IN Read",
+        ),
+    ],
+)
+def test_show_prints_what_the_user_said_and_the_agent_read(
+    tmp_path: Path, record: dict[str, Any], expected: str | None
 ) -> None:
+    path = tmp_path / "session.jsonl"
+    path.write_text(json.dumps(record) + "\n" + json.dumps(said("assistant")), "utf-8")
+
+    lines = run("show", path).stdout.splitlines()
+
+    assert lines[0] == "no skill listing is recorded here"
+    assert len(lines) == (1 if expected is None else 2)
+    assert expected is None or expected in lines[1]
+
+
+def test_show_names_each_subagent_transcript(transcript: Path) -> None:
+    agent = transcript.with_suffix("") / "subagents" / "agent-1.jsonl"
+    agent.parent.mkdir(parents=True)
+    agent.touch()
+
+    assert f"subagent transcript: {agent}" in run("show", transcript).stdout
+
+
+def test_cut_moves_only_the_named_folder(transcript: Path, tmp_path: Path) -> None:
     copy = tmp_path / "copy.jsonl"
     clone = tmp_path / "clone"
 
-    assert run("cut", transcript, 5, copy, clone).returncode == 0
+    cut = run("cut", transcript, 5, copy, "--move", "/old/repo", clone)
+
+    assert cut.returncode == 0
     kept = [json.loads(line) for line in copy.read_text("utf-8").splitlines()]
     assert [record["type"] for record in kept] == ["user", "user", "attachment"]
     assert kept[0]["cwd"] == str(clone.resolve())
     text = kept[1]["message"]["content"][0]["text"]
-    assert text == f"in {clone.resolve()}/src"
+    assert text == f"in {clone.resolve()}/src, not /old/repo-docs"
     assert len({record["sessionId"] for record in kept}) == 1
+
+
+@pytest.mark.parametrize(
+    ("line", "message"), [(5, "add a --move for /old/repo"), (1, "no conversation")]
+)
+def test_cut_refuses_a_copy_that_cannot_be_replayed(
+    transcript: Path, tmp_path: Path, line: int, message: str
+) -> None:
+    refused = run("cut", transcript, line, tmp_path / "copy.jsonl")
+
+    assert refused.returncode == 1
+    assert message in refused.stderr
 
 
 @pytest.mark.parametrize("text", ["", "not JSON", '{"type": "session_meta"}'])

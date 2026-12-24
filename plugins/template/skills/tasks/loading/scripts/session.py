@@ -7,6 +7,7 @@ output of a headless run with `--output-format stream-json --verbose`.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import sys
@@ -19,7 +20,7 @@ from typing import Any
 WIDTH = 160
 CONVERSATION = {"user", "assistant", "attachment", "system"}
 COMMAND = re.compile(r"<command-name>/?([^<]+)</command-name>")
-SKILL_FILE = re.compile(r"[^\s'\"]*/([\w-]+)/SKILL\.md")
+SKILL_FILE = re.compile(r"[^\s'\"]*[\\/]([\w-]+)[\\/]+SKILL\.md")
 ENTRY = re.compile(r"^- ([\w.:-]*[\w.-])(?: \([\w-]+\))?(?:: |$)", re.MULTILINE)
 NOTICE = (
     "<task-notification>",
@@ -74,9 +75,15 @@ def records(transcript: Path) -> list[Record]:
     return found
 
 
-def listed(content: str) -> dict[str, str]:
+def listed(attachment: dict[str, Any]) -> dict[str, str]:
     """Each listed skill's description, empty where the client dropped it."""
-    entries = list(ENTRY.finditer(content))
+    content = str(attachment.get("content", ""))
+    names = attachment.get("names")
+    entries = [
+        entry
+        for entry in ENTRY.finditer(content)
+        if not isinstance(names, list) or entry.group(1) in names
+    ]
     ends = [entry.start() for entry in entries[1:]] + [len(content)]
     return {
         entry.group(1): content[entry.end() : end].strip()
@@ -95,7 +102,7 @@ def concerns(skill: str, wanted: list[str]) -> bool:
 
 
 def listing_events(record: Record, wanted: list[str]) -> Iterator[str]:
-    skills = listed(str(record.attachment.get("content", "")))
+    skills = listed(record.attachment)
     if not skills:
         raise SessionError(f"line {record.line} has a skill listing in a new format")
     bare = sum(not description for description in skills.values())
@@ -107,16 +114,18 @@ def listing_events(record: Record, wanted: list[str]) -> Iterator[str]:
             yield f"  {name}: {skills[name] or 'name only, description dropped'}"
 
 
-def call_event(
+def call_events(
     block: dict[str, Any], failed: set[str], wanted: list[str], calls: bool
-) -> str | None:
+) -> Iterator[str]:
     tool = str(block.get("name"))
     given = block.get("input")
     values = given if isinstance(given, dict) else {}
     if tool == "Skill":
         skill = str(values.get("skill"))
-        verb = "FAILED to open" if block.get("id") in failed else "OPENED"
-        return f"{verb} {skill}" if calls or concerns(skill, wanted) else None
+        if calls or concerns(skill, wanted):
+            verb = "FAILED to open" if block.get("id") in failed else "OPENED"
+            yield f"{verb} {skill}"
+        return
     text = json.dumps(values, ensure_ascii=False)
     files = [
         match.group(0)
@@ -124,8 +133,26 @@ def call_event(
         if concerns(match.group(1), wanted)
     ]
     if files:
-        return f"NAMED IN {tool}: {', '.join(dict.fromkeys(files))}"
-    return f"{tool} {text}" if calls else None
+        yield f"NAMED IN {tool}: {', '.join(dict.fromkeys(files))}"
+    if calls:
+        yield f"{tool} {text}"
+
+
+def prompt_events(record: Record) -> Iterator[str]:
+    attachment = record.attachment
+    if attachment.get("type") == "queued_command":
+        if attachment.get("commandMode") == "prompt" and not attachment.get("isMeta"):
+            yield f"USER {attachment.get('prompt')}"
+        return
+    if record.kind != "user" or record.data.get("isCompactSummary"):
+        return
+    for block in record.blocks:
+        text = str(block.get("text", ""))
+        command = COMMAND.search(text)
+        if command:
+            yield f"USER TYPED /{command.group(1)}"
+        elif text and not record.data.get("isMeta") and not text.startswith(NOTICE):
+            yield f"USER {text}"
 
 
 def events(
@@ -135,20 +162,11 @@ def events(
         yield from listing_events(record, wanted)
     if record.data.get("subtype") == "compact_boundary":
         yield "COMPACTED: skills opened above may be cut or gone below"
-    if record.kind not in ("user", "assistant"):
-        return
-    for block in record.blocks:
-        if record.kind == "assistant" and block.get("type") == "tool_use":
-            event = call_event(block, failed, wanted, calls)
-            if event:
-                yield event
-        elif record.kind == "user" and block.get("type") == "text":
-            text = str(block.get("text", ""))
-            command = COMMAND.search(text)
-            if command:
-                yield f"USER TYPED /{command.group(1)}"
-            elif not record.data.get("isMeta") and not text.startswith(NOTICE):
-                yield f"USER {text}"
+    yield from prompt_events(record)
+    if record.kind == "assistant":
+        for block in record.blocks:
+            if block.get("type") == "tool_use":
+                yield from call_events(block, failed, wanted, calls)
 
 
 def show(transcript: Path, wanted: list[str], calls: bool) -> None:
@@ -180,24 +198,28 @@ def instructions(transcript: Path) -> None:
         print(block["text"])
 
 
-def cut(transcript: Path, line: int, output: Path, folder: Path) -> None:
-    """Copy what came before `line`, with the session's folder moved to `folder`."""
+def cut(transcript: Path, line: int, output: Path, moves: list[list[str]]) -> None:
+    """Copy what came before `line`, with each moved folder's paths rewritten."""
     kept = [
         record.data
         for record in records(transcript)
         if record.line < line and record.kind in CONVERSATION
     ]
-    worked_in = next((data["cwd"] for data in kept if data.get("cwd")), None)
-    if worked_in is None:
-        raise SessionError(f"no conversation with a folder comes before line {line}")
-    old = json.dumps(worked_in)[1:-1]
-    new = json.dumps(str(folder.resolve()))[1:-1]
+    if not kept:
+        raise SessionError(f"no conversation comes before line {line}")
     session = str(uuid.uuid4())
-    with output.open("w", encoding="utf-8") as copy:
-        for data in kept:
-            moved = json.dumps({**data, "sessionId": session}).replace(old, new)
-            copy.write(moved + "\n")
-    print(output)
+    text = "".join(json.dumps({**data, "sessionId": session}) + "\n" for data in kept)
+    for old, new in sorted(moves, key=lambda move: -len(move[0])):
+        moved = json.dumps(str(Path(new).resolve()))[1:-1]
+        folder = re.escape(json.dumps(old)[1:-1])
+        text = re.sub(rf"{folder}(?![\w-]|\.\w)", moved.replace("\\", r"\\"), text)
+    folders = {str(data["cwd"]) for data in kept if data.get("cwd")}
+    now = {json.loads(row).get("cwd") for row in text.splitlines()}
+    left = sorted(folders & now)
+    if left:
+        raise SessionError(f"add a --move for {', '.join(left)}")
+    output.write_text(text, encoding="utf-8")
+    print(output.resolve())
 
 
 def main() -> int:
@@ -213,15 +235,24 @@ def main() -> int:
     cutter.add_argument("transcript", type=Path)
     cutter.add_argument("line", type=int)
     cutter.add_argument("output", type=Path)
-    cutter.add_argument("folder", type=Path, help="where the replay will run")
+    cutter.add_argument(
+        "--move",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("REPOSITORY", "CLONE"),
+        help="the root of a repository or worktree the session used, and its copy",
+    )
     given = parser.parse_args()
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     try:
         if given.command == "show":
             show(given.transcript, given.skills, given.calls)
         elif given.command == "instructions":
             instructions(given.transcript)
         else:
-            cut(given.transcript, given.line, given.output, given.folder)
+            cut(given.transcript, given.line, given.output, given.move)
     except (SessionError, OSError) as error:
         print(f"session: {error}", file=sys.stderr)
         return 1
