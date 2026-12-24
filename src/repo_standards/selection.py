@@ -307,6 +307,15 @@ def is_moved_caller(existing: str, desired: str) -> bool:
     )
 
 
+def is_repinned_caller(existing: str, desired: str) -> bool:
+    """Whether `existing` is `desired` but for the commit it calls.
+
+    Renovate moves that pin. A commit hash doesn't say which of two is newer, so the
+    caller keeps the one it has.
+    """
+    return CALLER.sub("", existing) == CALLER.sub("", desired)
+
+
 def workflow_text(selected: Iterable[str] = ()) -> str:
     """Build a reusable-workflow caller that makes CI select what local setup did.
 

@@ -4,9 +4,15 @@ import subprocess
 import tomllib
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 
 from repo_standards.errors import RepoStandardsError
 
@@ -36,7 +42,7 @@ class Plugin(BaseModel):
     repository: str
     path: str = ""
     dependencies: tuple[str, ...] = ()
-    match: tuple[str, ...] = ()
+    match: tuple[Annotated[str, Field(min_length=1)], ...] = ()
 
 
 class Catalog(BaseModel):
@@ -60,7 +66,12 @@ class Catalog(BaseModel):
     def read(cls, path: Path) -> Self:
         try:
             return cls.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
-        except (OSError, tomllib.TOMLDecodeError, ValidationError) as error:
+        except (
+            OSError,
+            UnicodeDecodeError,
+            tomllib.TOMLDecodeError,
+            ValidationError,
+        ) as error:
             raise PluginListError(f"{path}: {error}") from error
 
 

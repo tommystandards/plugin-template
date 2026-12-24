@@ -19,6 +19,7 @@ from repo_standards.selection import (
     CODEX,
     WORKFLOW,
     is_moved_caller,
+    is_repinned_caller,
     render_updates,
     required_entries,
     workflow_text,
@@ -88,11 +89,10 @@ def update(
         ):
             raise ValueError(f"Expected repository-owned workflow at {path}")
         desired = workflow_text(selected)
-        if not path.exists() or is_moved_caller(
-            path.read_text(encoding="utf-8"), desired
-        ):
+        existing_workflow = path.read_text(encoding="utf-8") if path.exists() else None
+        if existing_workflow is None or is_moved_caller(existing_workflow, desired):
             updates[WORKFLOW] = desired
-        elif path.read_text(encoding="utf-8") != desired:
+        elif not is_repinned_caller(existing_workflow, desired):
             raise ValueError(
                 f"Existing workflow at {path} differs. Merge the standards job into it."
             )

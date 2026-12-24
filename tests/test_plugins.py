@@ -32,12 +32,12 @@ dependencies = ["rust"]
     [
         LISTING + 'license = "MIT"\n',
         "schema = 2\n" + LISTING,
-        LISTING + 'owner = "someone-new"\n',
+        LISTING.replace('owner = "tommystandards"', 'owner = "someone-new"'),
     ],
     ids=["plugin-field", "top-level-field", "owner-value"],
 )
 def test_published_catalog_ignores_what_it_does_not_use(
-    publish: Callable[[str], None], listing: str
+    publish: Callable[[str | bytes | None], None], listing: str
 ) -> None:
     publish(listing)
     assert published_catalog().plugins["diesel"].dependencies == ("rust",)
@@ -69,16 +69,40 @@ def test_published_catalog_ignores_what_it_does_not_use(
         ),
         (
             'dependencies = ["rust"]',
+            'match = [""]',
+            r"plugins\.diesel\.match\.0\s+String should have at least 1 character",
+        ),
+        (
+            'dependencies = ["rust"]',
             "path = 1",
             r"plugins\.diesel\.path\s+Input should be a valid string",
         ),
     ],
 )
 def test_published_catalog_refuses_a_used_field_it_cannot_read(
-    publish: Callable[[str], None], used: str, broken: str, problem: str
+    publish: Callable[[str | bytes | None], None], used: str, broken: str, problem: str
 ) -> None:
     publish(LISTING.replace(used, broken))
     with pytest.raises(PluginListError, match=problem):
+        published_catalog()
+
+
+@pytest.mark.parametrize(
+    ("listing", "problem"),
+    [
+        ("name = [", "Invalid value"),
+        ('name = "caf\xe9"'.encode("latin-1"), "can't decode byte"),
+        (None, "No such file"),
+    ],
+    ids=["invalid-toml", "invalid-utf-8", "missing"],
+)
+def test_published_catalog_refuses_a_list_it_cannot_load(
+    publish: Callable[[str | bytes | None], None],
+    listing: str | bytes | None,
+    problem: str,
+) -> None:
+    publish(listing)
+    with pytest.raises(PluginListError, match=rf"plugins\.toml: .*{problem}"):
         published_catalog()
 
 

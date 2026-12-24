@@ -78,11 +78,17 @@ def published_marketplace(
 
 
 @pytest.fixture
-def publish(published_marketplace: Path) -> Callable[[str], None]:
-    """Replace the stand-in marketplace's list."""
+def publish(published_marketplace: Path) -> Callable[[str | bytes | None], None]:
+    """Replace the stand-in marketplace's list, or remove it with `None`."""
 
-    def commit(listing: str) -> None:
-        (published_marketplace / "plugins.toml").write_text(listing, encoding="utf-8")
+    def commit(listing: str | bytes | None) -> None:
+        path = published_marketplace / "plugins.toml"
+        if listing is None:
+            path.unlink()
+        elif isinstance(listing, bytes):
+            path.write_bytes(listing)
+        else:
+            path.write_text(listing, encoding="utf-8")
         git(published_marketplace, "commit", "-q", "-am", "Change the list")
 
     return commit
