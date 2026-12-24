@@ -449,7 +449,7 @@ wheels = [
 
 [[package]]
 name = "tjentic-plugin-template"
-version = "0.0.0.dev0"
+version = "0.0.0.dev0+tommystandards"
 source = { editable = "." }
 dependencies = [
     { name = "filelock" },
