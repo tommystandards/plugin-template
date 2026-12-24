@@ -1,6 +1,8 @@
 [project]
 name = "tjentic-plugin-template"
-version = "0.0.0.dev0"
+# The public index refuses a version with a local part, so a dependent that requires this one
+# can never be given a stranger's package of the same name.
+version = "0.0.0.dev0+tommystandards"
 requires-python = ">=3.14"
 dependencies = [
     "pyyaml>=6.0.3,<7",
