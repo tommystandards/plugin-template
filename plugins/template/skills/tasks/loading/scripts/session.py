@@ -180,18 +180,23 @@ def instructions(transcript: Path) -> None:
         print(block["text"])
 
 
-def cut(transcript: Path, line: int, output: Path) -> None:
+def cut(transcript: Path, line: int, output: Path, folder: Path) -> None:
+    """Copy what came before `line`, with the session's folder moved to `folder`."""
     kept = [
         record.data
         for record in records(transcript)
         if record.line < line and record.kind in CONVERSATION
     ]
-    if not kept:
-        raise SessionError(f"no conversation comes before line {line}")
+    worked_in = next((data["cwd"] for data in kept if data.get("cwd")), None)
+    if worked_in is None:
+        raise SessionError(f"no conversation with a folder comes before line {line}")
+    old = json.dumps(worked_in)[1:-1]
+    new = json.dumps(str(folder.resolve()))[1:-1]
     session = str(uuid.uuid4())
     with output.open("w", encoding="utf-8") as copy:
         for data in kept:
-            copy.write(json.dumps({**data, "sessionId": session}) + "\n")
+            moved = json.dumps({**data, "sessionId": session}).replace(old, new)
+            copy.write(moved + "\n")
     print(output)
 
 
@@ -208,6 +213,7 @@ def main() -> int:
     cutter.add_argument("transcript", type=Path)
     cutter.add_argument("line", type=int)
     cutter.add_argument("output", type=Path)
+    cutter.add_argument("folder", type=Path, help="where the replay will run")
     given = parser.parse_args()
     try:
         if given.command == "show":
@@ -215,7 +221,7 @@ def main() -> int:
         elif given.command == "instructions":
             instructions(given.transcript)
         else:
-            cut(given.transcript, given.line, given.output)
+            cut(given.transcript, given.line, given.output, given.folder)
     except (SessionError, OSError) as error:
         print(f"session: {error}", file=sys.stderr)
         return 1

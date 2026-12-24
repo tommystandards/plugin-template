@@ -42,7 +42,12 @@ def transcript(tmp_path: Path) -> Path:
         "\n".join(
             json.dumps(record)
             for record in (
-                {"type": "user", "message": {"content": "Write the parser"}},
+                {
+                    "type": "user",
+                    "cwd": "/old/repo",
+                    "message": {"content": "Write the parser"},
+                },
+                said("user", {"type": "text", "text": "in /old/repo/src"}),
                 {
                     "type": "attachment",
                     "attachment": {"type": "skill_listing", "content": LISTING},
@@ -78,11 +83,11 @@ def test_show_reports_how_each_skill_was_listed(transcript: Path) -> None:
 def test_show_places_openings_among_prompts_and_compactions(transcript: Path) -> None:
     lines = run("show", transcript, "rust:testing").stdout.splitlines()
 
-    assert [line.split()[0] for line in lines] == ["1", "2", "2", "7", "8", "9"]
+    assert [line.split()[0] for line in lines] == ["1", "2", "3", "3", "8", "9", "10"]
     assert "USER Write the parser" in lines[0]
-    assert "OPENED rust:testing" in lines[3]
-    assert "NAMED IN Bash: /p/skills/testing/SKILL.md" in lines[4]
-    assert "COMPACTED" in lines[5]
+    assert "OPENED rust:testing" in lines[4]
+    assert "NAMED IN Bash: /p/skills/testing/SKILL.md" in lines[5]
+    assert "COMPACTED" in lines[6]
 
 
 def test_show_reports_a_skill_that_failed_to_open(transcript: Path) -> None:
@@ -101,14 +106,18 @@ def test_instructions_prints_the_recorded_system_prompt(transcript: Path) -> Non
     assert run("instructions", transcript).stdout == "Always rule\n"
 
 
-def test_cut_keeps_the_conversation_before_the_line(
+def test_cut_moves_the_conversation_before_the_line_to_the_new_folder(
     transcript: Path, tmp_path: Path
 ) -> None:
     copy = tmp_path / "copy.jsonl"
+    clone = tmp_path / "clone"
 
-    assert run("cut", transcript, 4, copy).returncode == 0
+    assert run("cut", transcript, 5, copy, clone).returncode == 0
     kept = [json.loads(line) for line in copy.read_text("utf-8").splitlines()]
-    assert [record["type"] for record in kept] == ["user", "attachment"]
+    assert [record["type"] for record in kept] == ["user", "user", "attachment"]
+    assert kept[0]["cwd"] == str(clone.resolve())
+    text = kept[1]["message"]["content"][0]["text"]
+    assert text == f"in {clone.resolve()}/src"
     assert len({record["sessionId"] for record in kept}) == 1
 
 

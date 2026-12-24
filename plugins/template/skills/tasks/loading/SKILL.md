@@ -29,13 +29,14 @@ description: Use when finding out why a skill didn't load, wasn't opened or load
    | Opened before the step, and not followed | Not a loading fault | The skill's wording |
    | Loaded on work it doesn't cover | Description too broad, or wrongly always-on | The qualifier that keeps it quiet, or on demand |
 
-3. **Prove the cause** before fixing it: run the miss as it was, then with only the suspected cause changed, at least three times each. Give every run the plugins at the versions that session loaded, its always-on rules and its listing budget, and count only a run that reached the step. Read each run's `--output-format stream-json --verbose` output with `show`. If the miss doesn't come back, you haven't found the cause.
+3. **Prove the cause** before fixing it: run the miss as it was, then with only the suspected cause changed, at least three times each, and more when the miss comes back only sometimes. Give every run the plugins at the versions that session loaded, its always-on rules and its listing budget, and count only a run that reached the step. Read each run's `--output-format stream-json --verbose` output with `show`. If the miss doesn't come back, you haven't found the cause.
    - **For a listing or description**, give a fresh session an ordinary task in that moment, as step 5 of [template:new-skill](../new-skill/SKILL.md) says.
-   - **For a miss partway through a session**, replay it, since a fresh session looks at its skills again. Cut the transcript at the first step the skill covered, and resume the copy in an empty folder with nothing that can write. Repeat with a second wording of the message, since one may prompt the look by itself:
+   - **For a miss partway through a session**, replay it, since a fresh session looks at its skills again. Clone the project at the commit it was on into a disposable folder, with the same worktrees and no remote. Cut the transcript at the first step the skill covered, which also moves its paths to that folder, and resume the copy there. Let it edit the clone: a run that can't write gives up before the step. Repeat with a second wording of the message, since one may prompt the look by itself:
 
      ```sh
-     python3 scripts/session.py cut <transcript> <line> <copy>.jsonl
-     claude -p "<the user's next message>" --resume <copy>.jsonl --fork-session --no-session-persistence --system-prompt-snapshot off --append-system-prompt-file <always-on rules> --plugin-dir <plugin> --settings '{"skillListingBudgetFraction": <its budget>}' --permission-mode dontAsk --allowedTools Skill --disallowedTools Edit Write NotebookEdit Agent --max-turns 8 --output-format stream-json --verbose
+     python3 scripts/session.py cut <transcript> <line> <copy>.jsonl <clone>
+     cd <clone>
+     claude -p "<the user's next message>" --resume <copy>.jsonl --fork-session --no-session-persistence --system-prompt-snapshot off --append-system-prompt-file <always-on rules> --plugin-dir <plugin> --settings '{"skillListingBudgetFraction": <its budget>}' --permission-mode acceptEdits --allowedTools Skill --disallowedTools Agent --max-turns 12 --output-format stream-json --verbose
      ```
 
 4. **Fix the cause for every skill it can reach**, not only the one that was missed. Look first for a rule, an open item or a merged fix that already covers it, and extend that. Change a skill as [template:update-skill](../update-skill/SKILL.md) says. Mark a skill always-on only when no description can name its moment, and state the characters it adds to every session. File what only a tool can prevent in that tool's tracker, with the miss as its acceptance case.
@@ -43,4 +44,4 @@ description: Use when finding out why a skill didn't load, wasn't opened or load
 
 ## Check
 
-Check that the cause was read from the session, that the miss came back before the fix and not after it in at least three runs each, that the fix sits with the cause's owner, and that whatever an instruction can't guarantee is filed with the tool that can.
+Check that the cause was read from the session, that at least three runs each side of the fix reached the step and the miss came back less often after it, that the fix sits with the cause's owner, and that whatever an instruction can't guarantee is filed with the tool that can.
