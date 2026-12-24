@@ -51,6 +51,8 @@ class Record:
     def blocks(self) -> list[dict[str, Any]]:
         message = self.data.get("message")
         content = message.get("content") if isinstance(message, dict) else None
+        if self.attachment.get("type") == "queued_command":
+            content = self.attachment.get("prompt")
         if isinstance(content, str):
             return [{"type": "text", "text": content}]
         if not isinstance(content, list):
@@ -141,10 +143,9 @@ def call_events(
 def prompt_events(record: Record) -> Iterator[str]:
     attachment = record.attachment
     if attachment.get("type") == "queued_command":
-        if attachment.get("commandMode") == "prompt" and not attachment.get("isMeta"):
-            yield f"USER {attachment.get('prompt')}"
-        return
-    if record.kind != "user" or record.data.get("isCompactSummary"):
+        if attachment.get("commandMode") != "prompt" or attachment.get("isMeta"):
+            return
+    elif record.kind != "user" or record.data.get("isCompactSummary"):
         return
     for block in record.blocks:
         text = str(block.get("text", ""))
@@ -198,27 +199,41 @@ def instructions(transcript: Path) -> None:
         print(block["text"])
 
 
+def rewritten(value: Any, folder: re.Pattern[str], new: str) -> Any:
+    """`value` with every path under `folder` moved to `new`."""
+    if isinstance(value, str):
+        return folder.sub(lambda _: new, value)
+    if isinstance(value, list):
+        return [rewritten(item, folder, new) for item in value]
+    if isinstance(value, dict):
+        return {key: rewritten(item, folder, new) for key, item in value.items()}
+    return value
+
+
 def cut(transcript: Path, line: int, output: Path, moves: list[list[str]]) -> None:
     """Copy what came before `line`, with each moved folder's paths rewritten."""
-    kept = [
+    kept: list[Any] = [
         record.data
         for record in records(transcript)
         if record.line < line and record.kind in CONVERSATION
     ]
     if not kept:
         raise SessionError(f"no conversation comes before line {line}")
-    session = str(uuid.uuid4())
-    text = "".join(json.dumps({**data, "sessionId": session}) + "\n" for data in kept)
-    for old, new in sorted(moves, key=lambda move: -len(move[0])):
-        moved = json.dumps(str(Path(new).resolve()))[1:-1]
-        folder = re.escape(json.dumps(old)[1:-1])
-        text = re.sub(rf"{folder}(?![\w-]|\.\w)", moved.replace("\\", r"\\"), text)
-    folders = {str(data["cwd"]) for data in kept if data.get("cwd")}
-    now = {json.loads(row).get("cwd") for row in text.splitlines()}
-    left = sorted(folders & now)
+    folders = {data["cwd"] for data in kept if data.get("cwd")}
+    roots = [(old.rstrip("/\\"), str(Path(new).resolve())) for old, new in moves]
+    for old, new in sorted(roots, key=lambda root: -len(root[0])):
+        folder = re.compile(rf"(?<![\w.-]){re.escape(old)}(?![\w-]|\.\w)")
+        moved = rewritten(kept, folder, new)
+        if moved == kept:
+            raise SessionError(f"nothing before line {line} is under {old}")
+        kept = moved
+    left = sorted(folders & {data.get("cwd") for data in kept})
     if left:
         raise SessionError(f"add a --move for {', '.join(left)}")
-    output.write_text(text, encoding="utf-8")
+    session = str(uuid.uuid4())
+    with output.open("w", encoding="utf-8") as copy:
+        for data in kept:
+            copy.write(json.dumps({**data, "sessionId": session}) + "\n")
     print(output.resolve())
 
 

@@ -50,7 +50,10 @@ def transcript(tmp_path: Path) -> Path:
                 },
                 said(
                     "user",
-                    {"type": "text", "text": "in /old/repo/src, not /old/repo-docs"},
+                    {
+                        "type": "text",
+                        "text": "in\n/old/repo/src, not /old/repo-docs or /private/old/repo",
+                    },
                 ),
                 {
                     "type": "attachment",
@@ -107,7 +110,9 @@ def test_show_reports_a_skill_that_failed_to_open(transcript: Path) -> None:
 
 def test_show_with_calls_includes_a_file_written_by_a_shell(transcript: Path) -> None:
     assert "a.rs" not in run("show", transcript, "rust:testing").stdout
-    assert "a.rs" in run("show", transcript, "rust:testing", "--calls").stdout
+    shown = run("show", transcript, "rust:testing", "--calls").stdout
+    assert "a.rs" in shown
+    assert 'Bash {"command": "cat /p/skills/testing/SKILL.md"}' in shown
 
 
 def test_instructions_prints_the_recorded_system_prompt(transcript: Path) -> None:
@@ -128,10 +133,14 @@ def test_instructions_prints_the_recorded_system_prompt(transcript: Path) -> Non
                 "attachment": {
                     "type": "queued_command",
                     "commandMode": "prompt",
-                    "prompt": "Add tests too",
+                    "prompt": [{"type": "text", "text": "Add tests too"}],
                 },
             },
             "USER Add tests too",
+        ),
+        (
+            said("assistant", call("Skill", skill="x:y"), parent_tool_use_id="a"),
+            "subagent OPENED x:y",
         ),
         (said("user", {"type": "text", "text": "Hidden"}, isMeta=True), None),
         (said("user", {"type": "text", "text": "Sum"}, isCompactSummary=True), None),
@@ -166,28 +175,38 @@ def test_show_names_each_subagent_transcript(transcript: Path) -> None:
     assert f"subagent transcript: {agent}" in run("show", transcript).stdout
 
 
-def test_cut_moves_only_the_named_folder(transcript: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("root", ["/old/repo", "/old/repo/"])
+def test_cut_moves_only_the_named_folder(
+    transcript: Path, tmp_path: Path, root: str
+) -> None:
     copy = tmp_path / "copy.jsonl"
     clone = tmp_path / "clone"
 
-    cut = run("cut", transcript, 5, copy, "--move", "/old/repo", clone)
+    cut = run("cut", transcript, 5, copy, "--move", root, clone)
 
     assert cut.returncode == 0
     kept = [json.loads(line) for line in copy.read_text("utf-8").splitlines()]
     assert [record["type"] for record in kept] == ["user", "user", "attachment"]
     assert kept[0]["cwd"] == str(clone.resolve())
     text = kept[1]["message"]["content"][0]["text"]
-    assert text == f"in {clone.resolve()}/src, not /old/repo-docs"
+    assert text == (
+        f"in\n{clone.resolve()}/src, not /old/repo-docs or /private/old/repo"
+    )
     assert len({record["sessionId"] for record in kept}) == 1
 
 
 @pytest.mark.parametrize(
-    ("line", "message"), [(5, "add a --move for /old/repo"), (1, "no conversation")]
+    ("line", "moves", "message"),
+    [
+        (5, [], "add a --move for /old/repo"),
+        (5, ["--move", "/other", "/clone"], "is under /other"),
+        (1, [], "no conversation"),
+    ],
 )
 def test_cut_refuses_a_copy_that_cannot_be_replayed(
-    transcript: Path, tmp_path: Path, line: int, message: str
+    transcript: Path, tmp_path: Path, line: int, moves: list[str], message: str
 ) -> None:
-    refused = run("cut", transcript, line, tmp_path / "copy.jsonl")
+    refused = run("cut", transcript, line, tmp_path / "copy.jsonl", *moves)
 
     assert refused.returncode == 1
     assert message in refused.stderr
@@ -204,3 +223,13 @@ def test_show_refuses_what_is_not_a_claude_code_session(
 
     assert refused.returncode == 1
     assert refused.stderr.startswith("session: ")
+
+
+def test_reader_refuses_records_it_cannot_read(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    listing = {"type": "skill_listing", "content": "a new format"}
+    records = [{"type": "attachment", "attachment": listing}, said("assistant")]
+    path.write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+
+    assert "skill listing in a new format" in run("show", path).stderr
+    assert "no system prompt is recorded" in run("instructions", path).stderr
