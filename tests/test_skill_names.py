@@ -280,6 +280,51 @@ def test_check_requires_the_main_plugin_under_plugins(
     assert line.startswith(f"{tmp_path}/plugins/rust: rust publishes")
 
 
+@pytest.mark.parametrize(
+    ("repository", "plugin"),
+    [
+        ("tjentic/standards", "tjentic"),
+        ("Example/Standards", "example"),
+        ("tommystandards/Rust", "rust"),
+        ("tommystandards/rust", "rust"),
+        ("rust", "rust"),
+        ("tommystandards/plugin-template", "template"),
+    ],
+)
+def test_check_names_the_main_plugin_from_the_repository(
+    tmp_path: Path,
+    make_plugin: Callable[..., Path],
+    catalog: Catalog,
+    repository: str,
+    plugin: str,
+) -> None:
+    make_plugin(tmp_path, plugin, ["conventions/testing"])
+    assert check(tmp_path, repository, catalog).identities == [f"{plugin}:testing"]
+
+
+def test_check_rejects_a_plugin_named_standards(
+    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
+) -> None:
+    make_plugin(tmp_path, "standards", ["conventions/testing"])
+    [line] = failures(tmp_path, catalog, "tjentic/standards")
+    assert line.startswith(f"{tmp_path}/plugins/tjentic: tjentic/standards publishes")
+
+
+def test_check_asks_for_the_owner_of_a_repository_named_standards(
+    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
+) -> None:
+    make_plugin(tmp_path, "tjentic", ["conventions/testing"])
+    [line] = failures(tmp_path, catalog, "standards")
+    assert "--repository-name <owner>/standards" in line
+
+
+def test_language_repository_named_with_its_owner_is_still_warned(
+    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
+) -> None:
+    make_plugin(tmp_path, "python", ["conventions/testing"])
+    assert check(tmp_path, "tommystandards/python", catalog).warnings
+
+
 def test_check_rejects_a_plugin_or_skills_at_the_repository_root(
     tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
 ) -> None:
