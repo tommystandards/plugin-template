@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: tommystandards/plugin-template@8be9a625bfc38ac24856d6400113508990a5790f
+      - uses: tommystandards/plugin-template@e44ba09925b647ff7e2c9aa651480d42676eeab0
         with:
           check-skills: 'false'
           select: ${{ inputs.select }}
