@@ -1,6 +1,8 @@
 ---
 name: update-skill
 description: Use when changing, moving, renaming or removing a skill in a TJentic plugin, including its description, rules or links.
+metadata:
+  covers-files: ["**/SKILL.md"]
 ---
 
 # Update a skill
