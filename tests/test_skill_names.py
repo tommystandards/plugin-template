@@ -435,7 +435,7 @@ def test_check_allows_only_name_description_and_metadata_in_frontmatter(
     )
     assert failures(tmp_path, catalog) == [
         f"{path}: frontmatter holds only name, description and metadata, not kind",
-        f"{path}: metadata holds only always-on, not owner",
+        f"{path}: metadata holds only always-on, covers-files and covers-commands, not owner",
         f"{path}: metadata.always-on is true or false",
     ]
 
@@ -447,10 +447,13 @@ def test_check_allows_only_name_description_and_metadata_in_frontmatter(
         ("metadata:", ": metadata is a mapping"),
         ("metadata:\n  always-on: yes", ": metadata.always-on is true or false"),
         ("metadata:\n  always-on: 1", ": metadata.always-on is true or false"),
-        ("metadata:\n  on: true", ": metadata holds only always-on, not on"),
+        (
+            "metadata:\n  on: true",
+            ": metadata holds only always-on, covers-files and covers-commands, not on",
+        ),
         (
             "metadata:\n  1: a\n  owner: b",
-            ": metadata holds only always-on, not 1, owner",
+            ": metadata holds only always-on, covers-files and covers-commands, not 1, owner",
         ),
         (
             "metadata:\n  always-on: true\n  always-on: false",
@@ -528,6 +531,73 @@ def test_check_accepts_a_skill_marked_always_on(
         encoding="utf-8",
     )
     assert check(tmp_path, "sample", catalog).identities == ["sample:testing"]
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        'metadata:\n  covers-files: "**/*.rs"',
+        'metadata:\n  covers-files: ["docs/**/*.md", "README.md"]',
+        "metadata:\n  covers-commands: git commit",
+        'metadata:\n  covers-commands: ["gh", "git checkout -b"]',
+        (
+            'metadata:\n  always-on: false\n  covers-files: ["src/**"]\n'
+            "  covers-commands:\n    - git push"
+        ),
+    ],
+)
+def test_check_accepts_a_skill_that_says_what_it_covers(
+    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog, metadata: str
+) -> None:
+    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
+    (plugin / "skills/conventions/testing/SKILL.md").write_text(
+        f"---\nname: testing\ndescription: Use when writing tests.\n{metadata}\n---\n"
+        "Test it.\n",
+        encoding="utf-8",
+    )
+    assert check(tmp_path, "sample", catalog).identities == ["sample:testing"]
+
+
+@pytest.mark.parametrize("key", ["covers-files", "covers-commands"])
+@pytest.mark.parametrize(
+    "value", ["", '""', '"  "', "[]", '[""]', "[a, 1]", "true", "{a: b}", "[[a]]"]
+)
+def test_check_refuses_coverage_that_is_not_strings(
+    tmp_path: Path,
+    make_plugin: Callable[..., Path],
+    catalog: Catalog,
+    key: str,
+    value: str,
+) -> None:
+    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
+    path = plugin / "skills/conventions/testing/SKILL.md"
+    path.write_text(
+        "---\nname: testing\ndescription: Use when writing tests.\n"
+        f"metadata:\n  {key}: {value}\n---\nTest it.\n",
+        encoding="utf-8",
+    )
+    assert failures(tmp_path, catalog) == [
+        f"{path}: metadata.{key} is a string or a list of strings, none empty"
+    ]
+
+
+@pytest.mark.parametrize("pattern", ["/src/**", "src\\*.rs", "**/*.{ts,tsx}"])
+def test_check_refuses_a_file_pattern_that_no_path_matches(
+    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog, pattern: str
+) -> None:
+    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
+    path = plugin / "skills/conventions/testing/SKILL.md"
+    path.write_text(
+        "---\nname: testing\ndescription: Use when writing tests.\n"
+        f"metadata:\n  covers-files: ['**/*.rs', '{pattern}']\n---\nTest it.\n",
+        encoding="utf-8",
+    )
+    assert failures(tmp_path, catalog) == [
+        (
+            f"{path}: write the file pattern {pattern!r} from the repository's root, "
+            "with no leading '/', '\\' or '{'"
+        )
+    ]
 
 
 @pytest.mark.parametrize(
