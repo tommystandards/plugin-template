@@ -16,7 +16,7 @@ runs:
     - name: Check documentation
       shell: bash
       working-directory: ${{ github.workspace }}
-      run: uv tool run --isolated --from "git+https://github.com/tommystandards/documentation.git@bdfa92eff092251a3a2423119af1a861d1f87133#subdirectory=packages/check-docs" check-docs --root .
+      run: uv tool run --isolated --from "git+https://github.com/tommystandards/documentation.git@bdfa9eb040b94872238d71b6d4d120f5a7a1878c#subdirectory=packages/check-docs" check-docs --root .
     - shell: bash
       env:
         SELECT: ${{ inputs.select }}
