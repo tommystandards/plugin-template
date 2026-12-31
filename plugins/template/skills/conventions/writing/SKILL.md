@@ -1,6 +1,8 @@
 ---
 name: writing
 description: Use when writing, editing or reviewing any SKILL.md text, including its description, or checking a skill's length.
+metadata:
+  covers-files: ["**/SKILL.md"]
 ---
 
 # Writing a skill
