@@ -170,9 +170,13 @@ def _covers_problems(path: Path, key: str, value: object) -> list[str]:
         return []
     return [
         f"{path}: write the file pattern {pattern!r} from the repository's root, "
-        "with no leading '/', '\\' or '{'"
+        "such as 'src/**/*.rs', with no '\\', no '{', no space around it and no "
+        "empty, '.' or '..' part"
         for pattern in named
-        if pattern.startswith("/") or "\\" in pattern or "{" in pattern
+        if pattern != pattern.strip()
+        or "\\" in pattern
+        or "{" in pattern
+        or not {"", ".", ".."}.isdisjoint(pattern.split("/"))
     ]
 
 

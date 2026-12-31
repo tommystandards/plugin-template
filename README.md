@@ -186,7 +186,8 @@ reviewed commit. It checks every `plugins/<plugin>/`. The action fails for:
 - a `metadata` that isn't a mapping, a key in it other than `always-on`,
   `covers-files` and `covers-commands`, or an `always-on` other than true or false;
 - a `covers-files` or `covers-commands` that isn't a non-empty string or a non-empty
-  list of them, or a file pattern that starts with `/` or holds `\` or `{`;
+  list of them, or a file pattern that no path could match: one with `\`, `{`, a
+  space around it, or an empty, `.` or `..` part, as in `/src/**` and `./src/**`;
 - a `name` that differs from its folder, repeats the namespace or appears twice
   in a plugin;
 - a `description` that runs over 250 characters, or doesn't open `Use when`

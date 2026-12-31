@@ -581,7 +581,21 @@ def test_check_refuses_coverage_that_is_not_strings(
     ]
 
 
-@pytest.mark.parametrize("pattern", ["/src/**", "src\\*.rs", "**/*.{ts,tsx}"])
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "/src/**",
+        "src\\*.rs",
+        "**/*.{ts,tsx}",
+        "./src/**",
+        "../docs/*.md",
+        "src/../docs/*.md",
+        "src//*.rs",
+        "docs/",
+        " src/**",
+        "src/** ",
+    ],
+)
 def test_check_refuses_a_file_pattern_that_no_path_matches(
     tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog, pattern: str
 ) -> None:
@@ -595,7 +609,8 @@ def test_check_refuses_a_file_pattern_that_no_path_matches(
     assert failures(tmp_path, catalog) == [
         (
             f"{path}: write the file pattern {pattern!r} from the repository's root, "
-            "with no leading '/', '\\' or '{'"
+            "such as 'src/**/*.rs', with no '\\', no '{', no space around it and no "
+            "empty, '.' or '..' part"
         )
     ]
 
