@@ -21,7 +21,7 @@ def test_starter_is_refused_until_it_says_when_it_loads(
     plugin = make_plugin(tmp_path, "sample", ["conventions/tides"])
     skill = plugin / "skills/conventions/tides/SKILL.md"
 
-    def refused(text: str) -> str:
+    def check(text: str) -> tuple[int, str]:
         skill.write_text(text, encoding="utf-8")
         run = subprocess.run(
             [str(TJ), "skills", "check", str(tmp_path)],
@@ -29,10 +29,11 @@ def test_starter_is_refused_until_it_says_when_it_loads(
             text=True,
             check=False,
         )
-        return run.stdout if run.returncode else ""
+        return run.returncode, run.stdout + run.stderr
 
     starter = STARTER.read_text(encoding="utf-8")
-    assert "conventions/tides/SKILL.md" in refused(starter)
+    refused, said = check(starter)
+    assert refused == 1 and "conventions/tides/SKILL.md" in said
 
     filled = {
         "name:": "name: tides",
@@ -43,4 +44,5 @@ def test_starter_is_refused_until_it_says_when_it_loads(
     }
     lines = [filled.get(line, line) for line in starter.splitlines()]
     kept = [line for line in lines if not line.endswith((": []", ": {}"))]
-    assert refused("\n".join(kept) + "\n") == ""
+    failed, said = check("\n".join(kept) + "\n")
+    assert not failed, said

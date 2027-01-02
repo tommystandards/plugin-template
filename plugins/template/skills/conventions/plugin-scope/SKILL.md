@@ -4,7 +4,7 @@ description: Use when deciding whether something is a standard at all, or adding
 metadata:
   covers-files: ["plugins/*/skills/*/*/SKILL.md"]
   loads-on: {write: plugins/acme/skills/conventions/tides/SKILL.md}
-  not-on: {write: README.md}
+  not-on: {write: .claude/skills/tides/SKILL.md}
 ---
 
 # Plugin scope
