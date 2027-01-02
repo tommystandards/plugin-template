@@ -1,8 +1,6 @@
 ---
 name: new-plugin
 description: Use when creating a TJentic plugin, inside an existing publisher or as a new publisher repository, and listing it in the marketplace.
-metadata:
-  covers-files: ["plugins/*/.claude-plugin/plugin.json", "plugins/*/.codex-plugin/plugin.json", "plugins.toml"]
 ---
 
 # Create a plugin

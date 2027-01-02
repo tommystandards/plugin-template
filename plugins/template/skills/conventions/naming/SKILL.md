@@ -1,8 +1,6 @@
 ---
 name: naming
 description: Use when naming or renaming a skill or plugin, or reviewing a skill's or plugin's name.
-metadata:
-  covers-files: ["plugins/*/.claude-plugin/plugin.json", "plugins/*/.codex-plugin/plugin.json"]
 ---
 
 # Skill and plugin names
