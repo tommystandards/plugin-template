@@ -14,12 +14,14 @@ Decide whether something is a standard at all, which publisher owns it, and
 whether it holds everywhere its plugin loads, with `template:plugin-scope`.
 Name a skill or plugin with `template:naming`, and write its text with `template:writing`.
 Create a plugin with `template:new-plugin`, and change, move or remove a skill
-with `template:update-skill`.
+with `template:update-skill`. When a skill didn't load when it should have, or
+loaded when it shouldn't, find out why and fix the cause with `template:loading`.
 [Plugin scope rule](plugins/template/skills/conventions/plugin-scope/SKILL.md) ·
 [Naming rule](plugins/template/skills/conventions/naming/SKILL.md) ·
 [Writing rule](plugins/template/skills/conventions/writing/SKILL.md) ·
 [Create a plugin](plugins/template/skills/tasks/new-plugin/SKILL.md) ·
-[Update a skill](plugins/template/skills/tasks/update-skill/SKILL.md)
+[Update a skill](plugins/template/skills/tasks/update-skill/SKILL.md) ·
+[Find out why a skill didn't load](plugins/template/skills/tasks/loading/SKILL.md)
 
 A new standard goes into the existing publisher repository that owns its
 language or subject. A framework's conventions, such as SeaORM, SQLx or Tauri,
