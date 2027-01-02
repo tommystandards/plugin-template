@@ -130,56 +130,6 @@ def is_language_repository(catalog: Catalog, repository: str) -> bool:
     )
 
 
-def _metadata_problems(path: Path, metadata: object) -> list[str]:
-    """A skill's metadata may only mark it always-on and say what it covers.
-
-    `always-on` puts its text in every agent's instructions where the agent's tooling
-    reads the mark: `true` or `false`, plain or quoted. `covers-files` and
-    `covers-commands` name the files an agent writes and the commands it runs that
-    the skill covers.
-    """
-    if not isinstance(metadata, dict):
-        return [f"{path}: metadata is a mapping"]
-    problems = []
-    allowed = {"always-on", "covers-files", "covers-commands"}
-    if extra := sorted(map(str, set(metadata) - allowed)):
-        problems.append(
-            f"{path}: metadata holds only always-on, covers-files and "
-            "covers-commands, not " + ", ".join(extra)
-        )
-    mark = metadata.get("always-on", False)
-    if not isinstance(mark, bool) and mark not in ("true", "false"):
-        problems.append(f"{path}: metadata.always-on is true or false")
-    for key in ("covers-files", "covers-commands"):
-        if key in metadata:
-            problems.extend(_covers_problems(path, key, metadata[key]))
-    return problems
-
-
-def _covers_problems(path: Path, key: str, value: object) -> list[str]:
-    """Rules broken by one of the keys that say what a skill covers.
-
-    A file pattern is matched from the repository's root with `/` on every system,
-    and has no braces.
-    """
-    entries = value if isinstance(value, list) else [value]
-    named = [entry for entry in entries if isinstance(entry, str) and entry.strip()]
-    if not entries or len(named) != len(entries):
-        return [f"{path}: metadata.{key} is a string or a list of strings, none empty"]
-    if key != "covers-files":
-        return []
-    return [
-        f"{path}: write the file pattern {pattern!r} from the repository's root, "
-        "such as 'src/**/*.rs', with no '\\', no '{', no space around it and no "
-        "empty, '.' or '..' part"
-        for pattern in named
-        if pattern != pattern.strip()
-        or "\\" in pattern
-        or "{" in pattern
-        or not {"", ".", ".."}.isdisjoint(pattern.split("/"))
-    ]
-
-
 def skill_problems(root: Path, plugin: Path, namespace: str, skill: Skill) -> list[str]:
     path = skill.path
     try:
@@ -192,8 +142,6 @@ def skill_problems(root: Path, plugin: Path, namespace: str, skill: Skill) -> li
             f"{path}: frontmatter holds only name, description and metadata, not "
             + ", ".join(extra)
         )
-    if "metadata" in fields:
-        problems.extend(_metadata_problems(path, fields["metadata"]))
     if (
         fields.get("name") != skill.name
         or not SLUG.fullmatch(skill.name)

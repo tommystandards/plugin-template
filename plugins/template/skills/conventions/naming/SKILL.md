@@ -1,6 +1,10 @@
 ---
 name: naming
 description: Use when naming or renaming a skill or plugin, or reviewing a skill's or plugin's name.
+metadata:
+  covers-new-files: ["**/SKILL.md", "**/.claude-plugin/plugin.json"]
+  loads-on: {create: plugins/acme/skills/conventions/tides/SKILL.md}
+  not-on: {write: plugins/acme/skills/conventions/tides/SKILL.md}
 ---
 
 # Skill and plugin names

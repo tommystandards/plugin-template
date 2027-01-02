@@ -10,7 +10,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./
+        id: standards
       - run: uv run --locked ruff format --check src plugins tests
       - run: uv run --locked ruff check src plugins tests
       - run: uv run --locked mypy --strict src plugins tests
       - run: uv run --locked pytest -q
+        env:
+          TJ: ${{ steps.standards.outputs.tj }}

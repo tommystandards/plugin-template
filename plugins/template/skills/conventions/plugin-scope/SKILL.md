@@ -3,6 +3,8 @@ name: plugin-scope
 description: Use when deciding whether something is a standard at all, or adding, changing, moving or reviewing a rule, skill or standard in a standards publisher, to decide which publisher, plugin and skill own it and whether it holds everywhere it loads.
 metadata:
   covers-files: ["plugins/*/skills/*/*/SKILL.md"]
+  loads-on: {write: plugins/acme/skills/conventions/tides/SKILL.md}
+  not-on: {write: README.md}
 ---
 
 # Plugin scope

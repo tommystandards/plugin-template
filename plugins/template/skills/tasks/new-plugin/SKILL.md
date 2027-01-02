@@ -1,6 +1,10 @@
 ---
 name: new-plugin
 description: Use when creating a TJentic plugin, inside an existing publisher or as a new publisher repository, and listing it in the marketplace.
+metadata:
+  covers-new-files: ["**/.claude-plugin/plugin.json"]
+  loads-on: {create: plugins/acme/.claude-plugin/plugin.json}
+  not-on: {write: plugins/acme/.claude-plugin/plugin.json}
 ---
 
 # Create a plugin
