@@ -1,12 +1,16 @@
 name: Check repository standards
-description: Check project plugin selections against the tommystandards marketplace's plugin list optionally check published skill names, and check the repository's Markdown with `check-docs`.
+description: Check project plugin selections against the tommystandards marketplace's plugin list, optionally check published skills and when they load, and check the repository's Markdown with `check-docs`.
 inputs:
   select:
     description: Plugin names such as rust or diesel, one per line, in addition to file detection.
     required: false
   check-skills:
-    description: Also validate plugin skill names.
+    description: Also validate plugin skills, and when each loads.
     default: 'true'
+outputs:
+  tj:
+    description: The tj that checked when each skill loads, where skills are checked.
+    value: ${{ steps.loads.outputs.tj }}
 runs:
   using: composite
   steps:
@@ -38,3 +42,7 @@ runs:
             ;;
           *) echo 'check-skills accepts true or false' >&2; exit 2 ;;
         esac
+    - name: Check when each skill loads
+      id: loads
+      if: inputs.check-skills == 'true'
+      uses: tjentic/tjentic/.github/actions/check-skills@82339aaa3a6ff1b4fc6b7c64be0852e97cb9a3bc

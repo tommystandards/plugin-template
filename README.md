@@ -60,23 +60,10 @@ only plugin, so a skill's path has the same shape everywhere.
 - Skill names are flat: a family member is `errors-carriers`, not
   `errors/carriers`.
 - Frontmatter holds only `name`, `description` and `metadata`. The `name` equals
-  the skill's folder. `metadata` holds only `always-on`, `covers-files` and
-  `covers-commands`. `always-on` is written `true` or `false`.
-  TJentic puts a skill marked true in every agent's instructions, in Claude Code
-  and Codex, subagents included. Neither client reads the mark itself, so without
-  TJentic the skill loads only when an agent uses it. Mark only a short rule that
-  must hold in every reply.
-- `covers-files` and `covers-commands` say what a skill covers, each a string or a
-  list of strings, none empty. TJentic, from the version that has
-  [item 605](https://github.com/tjentic/tjentic/issues/605), puts the skill's text
-  in front of an agent before the first step it covers. A skill marked always-on
-  needs neither.
-  - `covers-files` holds globs over a written file's path from the root of its Git
-    repository, with `/` on every system. `*` stays inside one folder, `**`
-    crosses folders, and there are no braces.
-  - `covers-commands` holds the first words of a command, such as `git commit`.
-    Options may stand between the words, and a word starting with `-` may stand
-    anywhere later, as in `git checkout -b`.
+  the skill's folder. `metadata` says when TJentic gives an agent the skill's
+  text, and proves it with two steps, in
+  [TJentic's format](https://github.com/tjentic/tjentic/blob/main/docs/skill-format/README.md).
+  Mark only a short rule that must hold in every reply `always-on: true`.
 - A `description` starts `Use when` and the agent's action, such as
   `Use when writing`, in at most 250 characters: Claude Code and Codex load a
   skill when the agent's moment matches it.
@@ -162,12 +149,13 @@ files.
 
 ## Check a plugin
 
-Run the checker from this checkout against a plugin directory. Pass
+Run the checker from this checkout, and TJentic's, against a plugin directory. Pass
 `--repository-name <owner>/<repository>` when the checkout directory has a
 different name or the repository is named `standards`.
 
 ```sh
 uv run --locked python plugins/template/skills/tasks/new-skill/scripts/check_skills.py /path/to/documentation
+tj skills check /path/to/documentation
 ```
 
 A plugin pins this repository by commit in `.github/workflows/`. For CI, check
@@ -183,11 +171,8 @@ reviewed commit. It checks every `plugins/<plugin>/`. The action fails for:
   client's manifest, or whose name differs from the plugin's folder;
 - frontmatter with a field other than `name`, `description` and `metadata`, or
   a key named twice in one mapping;
-- a `metadata` that isn't a mapping, a key in it other than `always-on`,
-  `covers-files` and `covers-commands`, or an `always-on` other than true or false;
-- a `covers-files` or `covers-commands` that isn't a non-empty string or a non-empty
-  list of them, or a file pattern that no path could match: one with `\`, `{`, a
-  space around it, or an empty, `.` or `..` part, as in `/src/**` and `./src/**`;
+- a skill that `tj skills check` refuses: one that doesn't say when it loads, gives a
+  key TJentic doesn't know or can't use, or lacks its two steps or fails them;
 - a `name` that differs from its folder, repeats the namespace or appears twice
   in a plugin;
 - a `description` that runs over 250 characters, or doesn't open `Use when`

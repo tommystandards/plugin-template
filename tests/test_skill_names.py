@@ -430,31 +430,17 @@ def test_check_allows_only_name_description_and_metadata_in_frontmatter(
     path = plugin / "skills/conventions/testing/SKILL.md"
     path.write_text(
         "---\nname: testing\ndescription: Use when writing tests.\nkind: convention\n"
-        "metadata:\n  owner: me\n  always-on: yes please\n---\nTest it.\n",
+        "metadata:\n  owner: me\n---\nTest it.\n",
         encoding="utf-8",
     )
     assert failures(tmp_path, catalog) == [
         f"{path}: frontmatter holds only name, description and metadata, not kind",
-        f"{path}: metadata holds only always-on, covers-files and covers-commands, not owner",
-        f"{path}: metadata.always-on is true or false",
     ]
 
 
 @pytest.mark.parametrize(
     ("metadata", "problem"),
     [
-        ("metadata: always-on", ": metadata is a mapping"),
-        ("metadata:", ": metadata is a mapping"),
-        ("metadata:\n  always-on: yes", ": metadata.always-on is true or false"),
-        ("metadata:\n  always-on: 1", ": metadata.always-on is true or false"),
-        (
-            "metadata:\n  on: true",
-            ": metadata holds only always-on, covers-files and covers-commands, not on",
-        ),
-        (
-            "metadata:\n  1: a\n  owner: b",
-            ": metadata holds only always-on, covers-files and covers-commands, not 1, owner",
-        ),
         (
             "metadata:\n  always-on: true\n  always-on: false",
             (
@@ -466,11 +452,6 @@ def test_check_allows_only_name_description_and_metadata_in_frontmatter(
         (
             'note: "never\n  closed',
             ":5: while scanning a quoted scalar at line 4: found unexpected end of stream",
-        ),
-        ("metadata: &a [*a]", ": metadata is a mapping"),
-        (
-            "metadata: &a {always-on: *a}",
-            ": metadata.always-on is true or false",
         ),
         (
             "kind: &a [*a]",
@@ -510,109 +491,16 @@ def test_check_names_the_file_of_a_yaml_error_that_has_no_line_mark(
     ]
 
 
-@pytest.mark.parametrize(
-    "metadata",
-    [
-        "metadata:\n  always-on: true",
-        "metadata:\n  always-on: false",
-        'metadata:\n  always-on: "true"',
-        "metadata: {always-on: true}",
-        "metadata:\n  always-on: true  # every reply",
-    ],
-)
-def test_check_accepts_a_skill_marked_always_on(
-    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog, metadata: str
-) -> None:
-    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
-    path = plugin / "skills/conventions/testing/SKILL.md"
-    path.write_text(
-        f"---\nname: testing\ndescription: Use when writing tests.\n{metadata}\n---\n"
-        "Test it.\n\n    always-on: yes\n",
-        encoding="utf-8",
-    )
-    assert check(tmp_path, "sample", catalog).identities == ["sample:testing"]
-
-
-@pytest.mark.parametrize(
-    "metadata",
-    [
-        'metadata:\n  covers-files: "**/*.rs"',
-        'metadata:\n  covers-files: ["docs/**/*.md", "README.md"]',
-        "metadata:\n  covers-commands: git commit",
-        'metadata:\n  covers-commands: ["gh", "git checkout -b"]',
-        (
-            'metadata:\n  always-on: false\n  covers-files: ["src/**"]\n'
-            "  covers-commands:\n    - git push"
-        ),
-    ],
-)
-def test_check_accepts_a_skill_that_says_what_it_covers(
-    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog, metadata: str
+def test_check_leaves_what_metadata_says_to_tjentic(
+    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog
 ) -> None:
     plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
     (plugin / "skills/conventions/testing/SKILL.md").write_text(
-        f"---\nname: testing\ndescription: Use when writing tests.\n{metadata}\n---\n"
-        "Test it.\n",
+        "---\nname: testing\ndescription: Use when writing tests.\nmetadata:\n"
+        "  covers-later: {a: [b]}\n---\nTest it.\n",
         encoding="utf-8",
     )
     assert check(tmp_path, "sample", catalog).identities == ["sample:testing"]
-
-
-@pytest.mark.parametrize("key", ["covers-files", "covers-commands"])
-@pytest.mark.parametrize(
-    "value", ["", '""', '"  "', "[]", '[""]', "[a, 1]", "true", "{a: b}", "[[a]]"]
-)
-def test_check_refuses_coverage_that_is_not_strings(
-    tmp_path: Path,
-    make_plugin: Callable[..., Path],
-    catalog: Catalog,
-    key: str,
-    value: str,
-) -> None:
-    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
-    path = plugin / "skills/conventions/testing/SKILL.md"
-    path.write_text(
-        "---\nname: testing\ndescription: Use when writing tests.\n"
-        f"metadata:\n  {key}: {value}\n---\nTest it.\n",
-        encoding="utf-8",
-    )
-    assert failures(tmp_path, catalog) == [
-        f"{path}: metadata.{key} is a string or a list of strings, none empty"
-    ]
-
-
-@pytest.mark.parametrize(
-    "pattern",
-    [
-        "/src/**",
-        "src\\*.rs",
-        "**/*.{ts,tsx}",
-        "./src/**",
-        "../docs/*.md",
-        "src/../docs/*.md",
-        "src//*.rs",
-        "docs/",
-        " src/**",
-        "src/** ",
-    ],
-)
-def test_check_refuses_a_file_pattern_that_no_path_matches(
-    tmp_path: Path, make_plugin: Callable[..., Path], catalog: Catalog, pattern: str
-) -> None:
-    plugin = make_plugin(tmp_path, "sample", ["conventions/testing"])
-    path = plugin / "skills/conventions/testing/SKILL.md"
-    path.write_text(
-        "---\nname: testing\ndescription: Use when writing tests.\n"
-        f"metadata:\n  covers-files: ['**/*.rs', '{pattern}']\n---\nTest it.\n",
-        encoding="utf-8",
-    )
-    assert failures(tmp_path, catalog) == [
-        (
-            f"{path}: write the file pattern {pattern!r} from the repository's root, "
-            "such as 'src/**/*.rs', with no '\\', no '{', no space around it and no "
-            "empty, '.' or '..' part"
-        )
-    ]
 
 
 @pytest.mark.parametrize(

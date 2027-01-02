@@ -3,6 +3,8 @@ name: writing
 description: Use when writing, editing or reviewing any SKILL.md text, including its description, or checking a skill's length.
 metadata:
   covers-files: ["**/SKILL.md"]
+  loads-on: {write: plugins/acme/skills/conventions/tides/SKILL.md}
+  not-on: {write: README.md}
 ---
 
 # Writing a skill
